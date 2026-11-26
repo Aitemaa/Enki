@@ -1,0 +1,15 @@
+[package]
+name = "kalab-codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust image and camera RAW decode/encode, EXIF, and ICC color management for Kalab."
+
+[dependencies]
+kalab-core = { path = "../kalab-core" }
+
+[lints]
+workspace = true

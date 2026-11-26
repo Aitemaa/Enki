@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/kalab-core",
+    "crates/kalab-codec",
+    "crates/kalab-engine",
+    "crates/kalab-ui",
+    "crates/kalab-app",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Ignatius Karel"]
+license = "MIT"
+repository = "https://github.com/Aitemaa/Kalab"
+description = "Instant native non-destructive photo editor for Windows and Linux (Wayland) in 100% pure Rust."
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.release.package.kalab-engine]
+opt-level = 3
