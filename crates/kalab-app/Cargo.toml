@@ -13,10 +13,19 @@ name = "kalab"
 path = "src/main.rs"
 
 [dependencies]
-kalab-core = { path = "../kalab-core" }
 kalab-codec = { path = "../kalab-codec" }
+kalab-core = { path = "../kalab-core" }
 kalab-engine = { path = "../kalab-engine" }
 kalab-ui = { path = "../kalab-ui" }
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+wayrs-client.workspace = true
+wayrs-protocols.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 
 [lints]
 workspace = true

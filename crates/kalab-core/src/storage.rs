@@ -25,6 +25,20 @@ pub fn user_store_recipe_path(data_dir: &Path, content_key: &str) -> PathBuf {
     data_dir.join("edits").join(format!("{content_key}.json"))
 }
 
+/// Computes a fast deterministic 64-bit FNV-1a content key from file length + header bytes.
+pub fn content_key(file_len: u64, head_bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in file_len.to_le_bytes() {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    for &b in head_bytes.iter().take(65_536) {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}_{file_len}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,5 +56,14 @@ mod tests {
             p,
             PathBuf::from("/home/user/.local/share/kalab/edits/abcd1234.json")
         );
+    }
+
+    #[test]
+    fn content_key_is_stable_and_sensitive() {
+        let k1 = content_key(1024, b"hello");
+        let k2 = content_key(1024, b"hello");
+        let k3 = content_key(1024, b"hellp");
+        assert_eq!(k1, k2);
+        assert_ne!(k1, k3);
     }
 }

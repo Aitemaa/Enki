@@ -1,4 +1,10 @@
-//! Shared darkroom UI workspace layout and Lightroom Mobile tool-rail categories.
+//! Shared pure-Rust darkroom UI layout, state, input controller, and `tiny-skia` renderer.
+
+pub mod icons;
+pub mod input;
+pub mod render;
+pub mod state;
+pub mod text;
 
 /// Right-hand vertical tool rail categories matching the Kalab PRD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -8,6 +14,7 @@ pub enum ToolCategory {
     #[default]
     Light,
     Color,
+    Lut,
     Effects,
     Detail,
     Optics,
@@ -18,11 +25,12 @@ pub enum ToolCategory {
 }
 
 impl ToolCategory {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Auto,
         Self::Crop,
         Self::Light,
         Self::Color,
+        Self::Lut,
         Self::Effects,
         Self::Detail,
         Self::Optics,
@@ -117,6 +125,9 @@ pub fn solve_layout(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kalab_core::theme::ThemeMode;
+    use render::UiRenderer;
+    use state::DarkroomState;
 
     #[test]
     fn layout_allocates_canvas_inspector_rail_and_filmstrip() {
@@ -136,5 +147,17 @@ mod tests {
         assert_eq!(layout.canvas.h, 900 - TOP_BAR_HEIGHT);
         assert!(layout.inspector.is_none());
         assert!(layout.filmstrip.is_none());
+    }
+
+    #[test]
+    fn offscreen_renderer_produces_non_empty_dark_and_light_frames() {
+        let mut renderer = UiRenderer::new();
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            let mut state = DarkroomState::new(mode);
+            state.open_demo(320, 200);
+            let buf = renderer.render_offscreen_rgba8(640, 400, 1.0, &mut state);
+            assert_eq!(buf.len(), 640 * 400 * 4);
+            assert!(!state.hit_regions.is_empty());
+        }
     }
 }

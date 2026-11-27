@@ -6,15 +6,15 @@
 
 ## Roadmap Overview
 
-| Milestone | Target Version | Focus | Key Deliverable |
-| :--- | :--- | :--- | :--- |
-| **M0** | `0.0.1` | Scaffold, Brand & CI Gates | Repo, workspace crates, `assets/icon.svg` + `banner.svg`, CI pure-Rust/size/`ldd` gates, incumbent baselines |
-| **M1** | `v0.1.0` | **Core Darkroom MVP** | Native Win32 + Wayland/Niri shell, fast JPEG/PNG/WebP/TIFF decode, Light + WB/Color + Crop/Rotate, Live Histogram, Before/After, Undo/Redo, Export, `--bench-startup`, `--screenshot` |
-| **M2** | `v0.2.0` | **Lightroom Color & Workflow** | Tone Curves (Parametric + RGB Point), 8-Band HSL Color Mixer + B&W Mix, 3-Way Color Grading Wheels, Vignette + Grain, Auto Tone, Filmstrip + Ratings/Flags, Presets, Copy/Paste, Named Versions, Batch Export |
-| **M3** | `v0.3.0` | **Pro Image Engine & Camera RAW** | Pure-Rust Camera RAW (`rawler` w/ instant embedded JPEG preview), Texture / Clarity / Dehaze, Sharpening (w/ Edge Masking) + Luminance/Color Noise Reduction, `.cube` 3D LUTs, AVX2/SSE4 SIMD hot-path optimization |
-| **M4** | `v0.4.0` | **Selective Masking & Optics** | Multi-mask engine (Linear, Radial, Brush, Luminance Range, Color Range + Add/Subtract/Intersect), Optics (Chromatic Aberration + Distortion/Vignette), Upright/Perspective geometry |
-| **M5** | `v0.5.0` | **Retouching & Precision Color** | Non-destructive Heal (Poisson/gradient seamless blend) & Clone brush, Point Color eyedropper, optional `.kalab.json` sidecars & basic `.xmp` import/export |
-| **M6** | `v1.0.0` | **Packaging, Polish & Release** | Windows Inno Setup 6 + portable zip, Linux `install.sh` + `.desktop` + Niri `.kdl` + Arch `PKGBUILD`, `release.yml`, Kalux handoff integration, final README screenshots & measured footprint table |
+| Milestone | Target Version | Status | Focus | Key Deliverable |
+| :--- | :--- | :--- | :--- | :--- |
+| **M0** | `0.0.1` | ✅ Shipped | Scaffold, Brand & CI Gates | Repo, workspace crates, `assets/icon.svg` + `banner.svg`, Archivo font subset, CI pure-Rust/size/`ldd` gates |
+| **M1** | `v0.1.0` | ✅ Shipped | **Core Darkroom MVP + HSL & 3D LUTs** | Native Win32 + Wayland/Niri shell, pure-Rust JPEG/PNG/WebP + EXIF, Light + WB/Color + **8-Band OkLCh HSL & B&W Mix** + **`.cube` 3D LUTs (Pre/Post + 33³ Bake)** + Crop/Rotate/Straighten, Live RGB Histogram, Before/After Wipe, Undo/Redo, Export, `--bench-startup`, `--bench-pipeline`, `--screenshot`, `--export` |
+| **M2** | `v0.2.0` | Next | **Lightroom Curves, Grading & Workflow** | Tone Curves (Parametric + RGB Point), 3-Way Color Grading Wheels, Vignette + Grain, Auto Tone, Filmstrip thumbnails + Ratings/Flags, Presets, Copy/Paste, Named Versions, Batch Export |
+| **M3** | `v0.3.0` | Planned | **Pro Image Engine & Camera RAW** | Pure-Rust Camera RAW (`rawler` w/ instant embedded JPEG preview), Texture / Clarity / Dehaze, Sharpening (w/ Edge Masking) + Luminance/Color Noise Reduction, AVX2/SSE4 SIMD hot-path optimization |
+| **M4** | `v0.4.0` | Planned | **Selective Masking & Optics** | Multi-mask engine (Linear, Radial, Brush, Luminance Range, Color Range + Add/Subtract/Intersect), Optics (Chromatic Aberration + Distortion/Vignette), Upright/Perspective geometry |
+| **M5** | `v0.5.0` | Planned | **Retouching & Precision Color** | Non-destructive Heal (Poisson/gradient seamless blend) & Clone brush, Point Color eyedropper, optional `.kalab.json` sidecars & basic `.xmp` import/export |
+| **M6** | `v1.0.0` | Planned | **Packaging, Polish & Release** | Windows Inno Setup 6 + portable zip, Linux `install.sh` + `.desktop` + Niri `.kdl` + Arch `PKGBUILD`, `release.yml`, Kalux handoff integration, final README screenshots & measured footprint table |
 
 ---
 

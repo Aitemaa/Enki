@@ -47,9 +47,14 @@ jobs:
           if [ "$size" -gt "$SIZE_WARN" ]; then
             echo "::warning::kalab.exe above 4.5 MiB target"
           fi
-      - name: CLI smoke test
+      - name: CLI & offscreen smoke test
         shell: bash
-        run: ./target/release/kalab.exe --version
+        run: |
+          ./target/release/kalab.exe --version
+          ./target/release/kalab.exe --bench-startup demo
+          ./target/release/kalab.exe --bench-pipeline demo
+          ./target/release/kalab.exe --screenshot demo target/ci-dark.png --panel light --preset editorial --split
+          test -s target/ci-dark.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -96,8 +101,15 @@ jobs:
             echo "::error::Unexpected GUI shared library dependency"
             exit 1
           fi
-      - name: CLI smoke test
-        run: ./target/release/kalab --version
+      - name: CLI & offscreen smoke test
+        run: |
+          ./target/release/kalab --version
+          ./target/release/kalab --bench-startup demo
+          ./target/release/kalab --bench-pipeline demo
+          ./target/release/kalab --screenshot demo target/ci-dark.png --panel light --preset editorial --split
+          ./target/release/kalab --screenshot demo target/ci-light.png --panel color --preset editorial --light
+          test -s target/ci-dark.png
+          test -s target/ci-light.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

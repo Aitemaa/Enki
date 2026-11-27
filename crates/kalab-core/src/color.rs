@@ -1,4 +1,6 @@
-//! Scene-referred linear RGB, sRGB transfer, and perceptual Oklab conversions.
+//! Scene-referred linear RGB, sRGB transfer, Oklab/OkLCh, and chromatic adaptation math.
+
+use std::f32::consts::TAU;
 
 /// Convert a single sRGB channel `[0.0, 1.0]` to linear light.
 #[inline]
@@ -20,6 +22,24 @@ pub fn linear_to_srgb(c: f32) -> f32 {
     } else {
         1.055 * c.powf(1.0 / 2.4) - 0.055
     }
+}
+
+/// Fast 256-entry sRGB u8 -> linear f32 lookup table.
+pub fn build_srgb8_to_linear_lut() -> [f32; 256] {
+    let mut lut = [0.0_f32; 256];
+    for (i, slot) in lut.iter_mut().enumerate() {
+        *slot = srgb_to_linear(i as f32 / 255.0);
+    }
+    lut
+}
+
+/// Fast 4096-entry linear `[0.0, 1.0]` -> sRGB `[0.0, 1.0]` lookup table.
+pub fn build_linear_to_srgb_lut() -> [f32; 4096] {
+    let mut lut = [0.0_f32; 4096];
+    for (i, slot) in lut.iter_mut().enumerate() {
+        *slot = linear_to_srgb(i as f32 / 4095.0);
+    }
+    lut
 }
 
 /// Convert linear sRGB `[r, g, b]` to perceptual Oklab `[L, a, b]` (Björn Ottosson).
@@ -60,10 +80,56 @@ pub fn oklab_to_linear_srgb(lab: [f32; 3]) -> [f32; 3] {
     ]
 }
 
+/// Convert Oklab `[L, a, b]` to OkLCh `[L, C, h_deg]` where `h_deg` is in `[0.0, 360.0)`.
+#[inline]
+pub fn oklab_to_oklch(lab: [f32; 3]) -> [f32; 3] {
+    let c = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
+    let mut h = lab[2].atan2(lab[1]).to_degrees();
+    if h < 0.0 {
+        h += 360.0;
+    }
+    [lab[0], c, h]
+}
+
+/// Convert OkLCh `[L, C, h_deg]` back to Oklab `[L, a, b]`.
+#[inline]
+pub fn oklch_to_oklab(lch: [f32; 3]) -> [f32; 3] {
+    let rad = lch[2].to_radians();
+    [lch[0], lch[1] * rad.cos(), lch[1] * rad.sin()]
+}
+
 /// Rec.709 / sRGB linear luminance.
 #[inline]
 pub fn linear_luma(rgb: [f32; 3]) -> f32 {
     0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+}
+
+/// Computes luminance-normalized linear RGB gains for relative Temp (`-100..=100`)
+/// and Tint (`-100..=100`) white balance shifts.
+#[inline]
+pub fn white_balance_gains(temp: f32, tint: f32) -> [f32; 3] {
+    let t = (temp / 100.0).clamp(-1.0, 1.0);
+    let m = (tint / 100.0).clamp(-1.0, 1.0);
+    // Warm (+temp) boosts R and reduces B; magenta (+tint) boosts R/B relative to G.
+    let r = (2.0_f32).powf(0.45 * t + 0.22 * m);
+    let g = (2.0_f32).powf(-0.32 * m);
+    let b = (2.0_f32).powf(-0.55 * t + 0.22 * m);
+    let norm = linear_luma([r, g, b]).max(1e-5);
+    [r / norm, g / norm, b / norm]
+}
+
+/// Smooth raised-cosine angular weight between two hues in degrees, zero outside `half_width`.
+#[inline]
+pub fn hue_band_weight(hue_deg: f32, center_deg: f32, half_width_deg: f32) -> f32 {
+    let mut diff = (hue_deg - center_deg).rem_euclid(360.0);
+    if diff > 180.0 {
+        diff = 360.0 - diff;
+    }
+    if diff >= half_width_deg {
+        0.0
+    } else {
+        0.5 * (1.0 + ((diff / half_width_deg) * (TAU * 0.5)).cos())
+    }
 }
 
 #[cfg(test)]
@@ -98,5 +164,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn wb_zero_is_unity_and_luma_preserving() {
+        let g = white_balance_gains(0.0, 0.0);
+        for c in g {
+            assert!((c - 1.0).abs() < 1e-6);
+        }
+        let warm = white_balance_gains(45.0, -20.0);
+        assert!((linear_luma(warm) - 1.0).abs() < 1e-5);
+        assert!(warm[0] > warm[2]);
+    }
+
+    #[test]
+    fn hue_band_wraps_around_zero() {
+        assert!(
+            (hue_band_weight(355.0, 5.0, 30.0) - hue_band_weight(15.0, 5.0, 30.0)).abs() < 1e-5
+        );
+        assert_eq!(hue_band_weight(180.0, 0.0, 45.0), 0.0);
     }
 }

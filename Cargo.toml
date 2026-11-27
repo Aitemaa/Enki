@@ -9,13 +9,42 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 authors = ["Ignatius Karel"]
 license = "MIT"
 repository = "https://github.com/Aitemaa/Kalab"
 description = "Instant native non-destructive photo editor for Windows and Linux (Wayland) in 100% pure Rust."
+
+[workspace.dependencies]
+ab_glyph = "0.2"
+image-webp = "0.2"
+jpeg-encoder = "0.6"
+kamadak-exif = "0.6"
+png = "0.18"
+rustix = { version = "1", features = ["fs", "mm", "event", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+wayrs-client = "1"
+wayrs-protocols = { version = "0.14", features = ["xdg-shell", "xdg-decoration-unstable-v1", "fractional-scale-v1", "viewporter", "cursor-shape-v1"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+zune-jpeg = "0.5"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
@@ -30,5 +59,11 @@ codegen-units = 1
 strip = "symbols"
 panic = "abort"
 
+[profile.release.package.kalab-core]
+opt-level = 3
+
 [profile.release.package.kalab-engine]
+opt-level = 3
+
+[profile.release.package.zune-jpeg]
 opt-level = 3
