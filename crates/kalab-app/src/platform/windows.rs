@@ -108,6 +108,14 @@ impl WinApp {
                     invalidate(hwnd);
                 }
             }
+            HostAction::BatchExportDirDialog => {
+                if let Some(dir) = pick_dir_dialog(hwnd) {
+                    if let Err(e) = self.state.batch_export_to_dir(&dir) {
+                        self.state.set_toast(e);
+                    }
+                    invalidate(hwnd);
+                }
+            }
             HostAction::BakeLutSaveDialog => {
                 if let Some(p) = save_dialog(hwnd, "3D LUT (*.cube)\0*.cube\0\0", "cube") {
                     if let Err(e) = self.state.export_baked_lut(&p) {
@@ -537,6 +545,36 @@ fn save_dialog(hwnd: HWND, filter_nul: &str, default_ext: &str) -> Option<PathBu
     if unsafe { GetSaveFileNameW(&mut ofn) } != 0 {
         let len = file_buf.iter().position(|&c| c == 0).unwrap_or(0);
         Some(PathBuf::from(OsString::from_wide(&file_buf[..len])))
+    } else {
+        None
+    }
+}
+
+fn pick_dir_dialog(hwnd: HWND) -> Option<PathBuf> {
+    let title = to_wide("Select Batch Export Folder — Kalab");
+    let filter: Vec<u16> = "Folder\0*.*\0\0".encode_utf16().collect();
+    let mut file_buf = vec![0u16; 1024];
+    let placeholder = to_wide("Select_Export_Folder");
+    file_buf[..placeholder.len()].copy_from_slice(&placeholder);
+
+    let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+    ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrTitle = title.as_ptr();
+    ofn.lpstrFilter = filter.as_ptr();
+    ofn.lpstrFile = file_buf.as_mut_ptr();
+    ofn.nMaxFile = file_buf.len() as u32;
+    ofn.Flags = OFN_EXPLORER;
+
+    // SAFETY: `ofn` buffers live for the duration of the modal `GetSaveFileNameW` call.
+    if unsafe { GetSaveFileNameW(&mut ofn) } != 0 {
+        let len = file_buf.iter().position(|&c| c == 0).unwrap_or(0);
+        let chosen = PathBuf::from(OsString::from_wide(&file_buf[..len]));
+        if chosen.is_dir() {
+            Some(chosen)
+        } else {
+            chosen.parent().map(Path::to_path_buf)
+        }
     } else {
         None
     }

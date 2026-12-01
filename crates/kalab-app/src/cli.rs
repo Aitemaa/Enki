@@ -1,22 +1,26 @@
-//! Headless CLI runners: `--bench-startup`, `--bench-pipeline`, `--screenshot`, and `--export`.
+//! Headless CLI runners: `--bench-startup`, `--bench-pipeline`, `--screenshot`, `--export`, and `--batch-export`.
 
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use kalab_codec::recipe_io::{load_cube_lut, load_recipe_for_photo, recipe_from_json};
-use kalab_codec::{
-    DecodedImage, ExportFormat, ExportOptions, SourcePixels, decode_image, encode_image,
-    generate_demo_image,
+use kalab_codec::recipe_io::{
+    load_cube_lut, load_photo_record, load_recipe_for_photo, recipe_from_json,
 };
+use kalab_codec::{
+    DecodedImage, ExportFormat, ExportOptions, ImageFormat, SourcePixels, decode_image,
+    encode_image, generate_demo_image,
+};
+use kalab_core::curve::CurvePoint;
 use kalab_core::lut::{BuiltinLut, Lut3D};
+use kalab_core::preset::find_builtin_preset;
 use kalab_core::recipe::{EditRecipe, HslChannel};
 use kalab_core::theme::ThemeMode;
 use kalab_engine::{RenderFlags, WorkingImage, bake_cube_lut, render_export, render_preview};
 use kalab_ui::render::UiRenderer;
-use kalab_ui::state::DarkroomState;
+use kalab_ui::state::{ColorSubTab, CurvePreset, DarkroomState, GradingViewMode, LightSubTab};
 
-use crate::args::{ExportArgs, ScreenshotArgs};
+use crate::args::{BatchExportArgs, ExportArgs, ScreenshotArgs};
 use crate::theme::detect_theme_mode;
 
 fn load_or_demo(input: &str, demo_w: u32, demo_h: u32) -> Result<DecodedImage, String> {
@@ -124,11 +128,23 @@ pub fn run_bench_pipeline(input: &str, lut_path: Option<&Path>) -> Result<(), St
     recipe.light.contrast = 18.0;
     recipe.light.highlights = -32.0;
     recipe.light.shadows = 24.0;
+    recipe.curves.master = vec![
+        CurvePoint::new(0.0, 0.03),
+        CurvePoint::new(0.25, 0.21),
+        CurvePoint::new(0.75, 0.80),
+        CurvePoint::new(1.0, 0.98),
+    ];
     recipe.color.temp = 12.0;
     recipe.color.vibrance = 18.0;
     recipe.hsl.bands[HslChannel::Blue.index()].hue = -14.0;
     recipe.hsl.bands[HslChannel::Orange.index()].saturation = 16.0;
+    recipe.grading.shadows.hue = 212.0;
+    recipe.grading.shadows.sat = 26.0;
+    recipe.grading.highlights.hue = 38.0;
+    recipe.grading.highlights.sat = 22.0;
     recipe.lut.intensity = 80.0;
+    recipe.effects.vignette_amount = -24.0;
+    recipe.effects.grain_amount = 18.0;
 
     // Warm up LUT tables.
     let _ = render_preview(&working, &recipe, Some(&lut), RenderFlags::default());
@@ -165,8 +181,8 @@ pub fn run_bench_pipeline(input: &str, lut_path: Option<&Path>) -> Result<(), St
     let report = serde_json::json!({
         "source": format!("{}x{}", working.source_width, working.source_height),
         "proxy": format!("{}x{}", working.proxy.width, working.proxy.height),
-        "proxy_full_stage5_hsl_lut_ms": (proxy_ms * 100.0).round() / 100.0,
-        "fast_drag_stage5_hsl_lut_ms": (fast_drag_ms * 100.0).round() / 100.0,
+        "proxy_full_m2_pipeline_ms": (proxy_ms * 100.0).round() / 100.0,
+        "fast_drag_m2_pipeline_ms": (fast_drag_ms * 100.0).round() / 100.0,
         "full_res_export_ms": (export_ms * 100.0).round() / 100.0,
         "export_dims": format!("{}x{}", exported.width, exported.height),
         "bake_33_cube_lut_ms": (bake_lut_ms * 100.0).round() / 100.0,
@@ -189,12 +205,33 @@ pub fn run_screenshot(args: &ScreenshotArgs) -> Result<(), String> {
     }
 
     state.active_tool = args.panel;
+    match args.subtab.as_deref() {
+        Some("curve") => state.light_subtab = LightSubTab::Curve,
+        Some("grading") => {
+            state.color_subtab = ColorSubTab::Grading;
+            state.grading_view = GradingViewMode::ThreeWay;
+        }
+        _ => {}
+    }
+
+    if args.filmstrip {
+        state.show_filmstrip = true;
+        if state.filmstrip.is_empty() {
+            state.populate_demo_filmstrip();
+        }
+    }
+
     if args.split_wipe {
         state.split_wipe = Some(0.50);
     }
 
     // Apply realistic editorial edits when requested so screenshots show live grading & histogram!
     match args.preset.as_deref() {
+        Some("editorial-warm") => {
+            if let Some(p) = find_builtin_preset("editorial") {
+                state.apply_preset(&p);
+            }
+        }
         Some("editorial") | Some("warm") => {
             state.recipe.light.exposure = 0.35;
             state.recipe.light.contrast = 18.0;
@@ -222,7 +259,50 @@ pub fn run_screenshot(args: &ScreenshotArgs) -> Result<(), String> {
             state.recipe.hsl.bands[HslChannel::Aqua.index()].saturation = 24.0;
             state.selected_hsl = HslChannel::Aqua;
         }
-        _ => {}
+        Some("curve-demo") => {
+            state.recipe.light.exposure = 0.20;
+            state.recipe.light.highlights = -28.0;
+            state.recipe.light.shadows = 22.0;
+            state.apply_curve_preset(CurvePreset::MediumContrast);
+            state.recipe.curves.master[0].y = 0.04;
+            state.recipe.curves.blue = vec![
+                CurvePoint::new(0.0, 0.06),
+                CurvePoint::new(0.5, 0.50),
+                CurvePoint::new(1.0, 0.96),
+            ];
+            state.selected_curve_pt = Some(2);
+        }
+        Some("grading-demo") => {
+            state.recipe.light.exposure = 0.18;
+            state.recipe.light.contrast = 14.0;
+            state.recipe.grading.shadows.hue = 212.0;
+            state.recipe.grading.shadows.sat = 38.0;
+            state.recipe.grading.shadows.lum = -6.0;
+            state.recipe.grading.midtones.hue = 36.0;
+            state.recipe.grading.midtones.sat = 20.0;
+            state.recipe.grading.highlights.hue = 44.0;
+            state.recipe.grading.highlights.sat = 34.0;
+            state.recipe.grading.highlights.lum = 8.0;
+            state.recipe.grading.blending = 58.0;
+            state.recipe.grading.balance = 10.0;
+        }
+        Some("effects-demo") => {
+            state.recipe.light.exposure = 0.22;
+            state.recipe.light.contrast = 16.0;
+            state.recipe.color.temp = 12.0;
+            state.recipe.effects.vignette_amount = -38.0;
+            state.recipe.effects.vignette_midpoint = 48.0;
+            state.recipe.effects.vignette_feather = 62.0;
+            state.recipe.effects.grain_amount = 28.0;
+            state.recipe.effects.grain_size = 34.0;
+            state.recipe.effects.grain_roughness = 54.0;
+        }
+        Some(name) => {
+            if let Some(p) = find_builtin_preset(name) {
+                state.apply_preset(&p);
+            }
+        }
+        None => {}
     }
 
     if let Some(kind) = args.builtin_lut {
@@ -278,17 +358,8 @@ pub fn run_export(args: &ExportArgs) -> Result<(), String> {
 
     let active_lut = if let Some(ref lut_path) = args.lut {
         Some(load_cube_lut(lut_path)?)
-    } else if let Some(ref p) = recipe.lut.path {
-        if let Some(name) = p.strip_prefix("builtin:") {
-            BuiltinLut::ALL
-                .into_iter()
-                .find(|k| k.label() == name)
-                .map(Lut3D::builtin)
-        } else {
-            load_cube_lut(Path::new(p)).ok()
-        }
     } else {
-        None
+        resolve_recipe_lut(&recipe)
     };
 
     if let Some(intensity) = args.lut_intensity {
@@ -330,6 +401,113 @@ pub fn run_export(args: &ExportArgs) -> Result<(), String> {
         args.output.display()
     );
     Ok(())
+}
+
+pub fn run_batch_export(args: &BatchExportArgs) -> Result<(), String> {
+    if !args.input_dir.is_dir() {
+        return Err(format!(
+            "batch export input '{}' is not a directory",
+            args.input_dir.display()
+        ));
+    }
+    fs::create_dir_all(&args.output_dir).map_err(|e| {
+        format!(
+            "cannot create output directory '{}': {e}",
+            args.output_dir.display()
+        )
+    })?;
+
+    let override_preset = match args.preset.as_deref() {
+        Some(name) => Some(find_builtin_preset(name).ok_or_else(|| {
+            let names: Vec<String> = kalab_core::preset::builtin_presets()
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+            format!("unknown preset '{name}' (built-ins: {})", names.join(", "))
+        })?),
+        None => None,
+    };
+    let override_lut = match args.lut.as_deref() {
+        Some(p) => Some(load_cube_lut(p)?),
+        None => None,
+    };
+
+    let mut entries: Vec<_> = fs::read_dir(&args.input_dir)
+        .map_err(|e| format!("cannot read '{}': {e}", args.input_dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file() && ImageFormat::from_path(p).is_some_and(ImageFormat::is_supported_m1)
+        })
+        .collect();
+    entries.sort();
+
+    if entries.is_empty() {
+        return Err(format!(
+            "no supported images found in '{}'",
+            args.input_dir.display()
+        ));
+    }
+
+    let ext = match args.format {
+        ExportFormat::Jpeg => "jpg",
+        ExportFormat::Png => "png",
+    };
+    let opts = ExportOptions {
+        format: args.format,
+        quality: args.quality,
+        max_long_edge: args.max_long_edge,
+    };
+
+    let start = Instant::now();
+    let mut exported_count = 0usize;
+    let mut skipped_count = 0usize;
+
+    for path in &entries {
+        let rec = load_photo_record(path).unwrap_or_default();
+        if args.picked_only && rec.flag <= 0 {
+            skipped_count += 1;
+            continue;
+        }
+        let recipe = if let Some(ref p) = override_preset {
+            p.recipe.clone()
+        } else {
+            rec.recipe
+        };
+        let lut = override_lut.clone().or_else(|| resolve_recipe_lut(&recipe));
+
+        let decoded = decode_image(path)?;
+        let SourcePixels::Rgba8(rgba) = decoded.pixels else {
+            continue;
+        };
+        let working =
+            WorkingImage::from_rgba8(decoded.metadata.width, decoded.metadata.height, rgba);
+        let frame = render_export(&working, &recipe, lut.as_ref(), args.max_long_edge);
+
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("photo");
+        let out_path = args.output_dir.join(format!("{stem}_kalab.{ext}"));
+        encode_image(&out_path, frame.width, frame.height, &frame.rgba, opts)?;
+        exported_count += 1;
+    }
+
+    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "Batch exported {exported_count} photo(s) (skipped {skipped_count}) in {elapsed_ms:.1} ms -> {}",
+        args.output_dir.display()
+    );
+    Ok(())
+}
+
+fn resolve_recipe_lut(recipe: &EditRecipe) -> Option<Lut3D> {
+    let p = recipe.lut.path.as_deref()?;
+    if let Some(name) = p.strip_prefix("builtin:") {
+        BuiltinLut::ALL
+            .into_iter()
+            .find(|k| k.label() == name)
+            .map(Lut3D::builtin)
+    } else {
+        load_cube_lut(Path::new(p)).ok()
+    }
 }
 
 /// Keeps unused imports clean when `ThemeMode` is referenced across targets.

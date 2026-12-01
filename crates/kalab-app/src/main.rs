@@ -33,10 +33,12 @@ fn print_help() {
          \x20 {APP_ID} --bench-startup <image|demo>            JSON startup & RAM timings\n\
          \x20 {APP_ID} --bench-pipeline <image|demo> [--lut f] JSON DAG & export timings\n\
          \x20 {APP_ID} --screenshot <image|demo> <out.png>     Offscreen UI render\n\
-         \x20         [--panel light|color|lut|crop|auto] [--light] [--split]\n\
-         \x20         [--preset editorial|cinematic] [--lut-builtin warm|cool|matte|noir]\n\
+         \x20         [--panel light|curve|color|grading|lut|effects|presets|versions|crop|auto]\n\
+         \x20         [--light] [--split] [--filmstrip] [--preset <name>] [--lut-builtin warm|cool|matte|noir]\n\
          \x20 {APP_ID} --export <image> -o <out>               Headless export\n\
-         \x20         [--recipe f.json] [--lut f.cube] [--lut-intensity 100] [--quality 92]"
+         \x20         [--recipe f.json] [--lut f.cube] [--lut-intensity 100] [--quality 92]\n\
+         \x20 {APP_ID} --batch-export <dir> -o <out-dir>       Batch folder export\n\
+         \x20         [--preset <name>] [--lut f.cube] [--picked-only] [--png|--jpeg] [--quality 92]"
     );
 }
 
@@ -70,6 +72,7 @@ fn main() -> ExitCode {
         Command::BenchPipeline { input, lut } => cli::run_bench_pipeline(&input, lut.as_deref()),
         Command::Screenshot(cfg) => cli::run_screenshot(&cfg),
         Command::Export(cfg) => cli::run_export(&cfg),
+        Command::BatchExport(cfg) => cli::run_batch_export(&cfg),
         Command::Gui { path } => {
             #[cfg(target_os = "linux")]
             {

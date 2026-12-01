@@ -49,8 +49,16 @@ pub const SHORTCUTS: &[ShortcutHelp] = &[
         description: "Zoom / Pan canvas",
     },
     ShortcutHelp {
+        keys: "Ctrl+Shift+C / V",
+        description: "Copy / Paste edit settings",
+    },
+    ShortcutHelp {
         keys: "Tab / F",
         description: "Toggle Inspector / Filmstrip",
+    },
+    ShortcutHelp {
+        keys: "1–5 / P / X / U",
+        description: "Rate / Pick / Reject / Unflag",
     },
     ShortcutHelp {
         keys: "Left / Right",

@@ -241,6 +241,219 @@ impl Default for LutParams {
     }
 }
 
+/// One wheel in Kalab's Lightroom-style 3-Way + Global Color Grading panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GradingWheelKind {
+    #[default]
+    Shadows,
+    Midtones,
+    Highlights,
+    Global,
+}
+
+impl GradingWheelKind {
+    pub const THREE_WAY: [Self; 3] = [Self::Shadows, Self::Midtones, Self::Highlights];
+    pub const ALL: [Self; 4] = [
+        Self::Shadows,
+        Self::Midtones,
+        Self::Highlights,
+        Self::Global,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Shadows => "Shadows",
+            Self::Midtones => "Midtones",
+            Self::Highlights => "Highlights",
+            Self::Global => "Global",
+        }
+    }
+}
+
+/// Hue (`0..360°`), Saturation (`0..100`), and Luminance (`-100..100`) for one grading wheel.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ColorWheel {
+    pub hue: f32,
+    pub sat: f32,
+    pub lum: f32,
+}
+
+impl ColorWheel {
+    pub const fn new(hue: f32, sat: f32, lum: f32) -> Self {
+        Self { hue, sat, lum }
+    }
+
+    pub fn is_identity(&self) -> bool {
+        self.sat.abs() < 1e-4 && self.lum.abs() < 1e-4
+    }
+
+    pub fn clamp_in_place(&mut self) {
+        self.hue = self.hue.rem_euclid(360.0);
+        self.sat = self.sat.clamp(0.0, 100.0);
+        self.lum = self.lum.clamp(-100.0, 100.0);
+    }
+}
+
+/// 3-Way + Global Color Grading parameters (Lightroom Mobile / Classic parity).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorGradingParams {
+    pub shadows: ColorWheel,
+    pub midtones: ColorWheel,
+    pub highlights: ColorWheel,
+    pub global: ColorWheel,
+    /// Overlap smoothness between tonal zones (`0.0..=100.0`, default `50.0`).
+    pub blending: f32,
+    /// Shifts tonal split toward shadows (`-100`) or highlights (`+100`, default `0.0`).
+    pub balance: f32,
+}
+
+impl Default for ColorGradingParams {
+    fn default() -> Self {
+        Self {
+            shadows: ColorWheel::default(),
+            midtones: ColorWheel::default(),
+            highlights: ColorWheel::default(),
+            global: ColorWheel::default(),
+            blending: 50.0,
+            balance: 0.0,
+        }
+    }
+}
+
+impl ColorGradingParams {
+    pub fn wheel(&self, kind: GradingWheelKind) -> ColorWheel {
+        match kind {
+            GradingWheelKind::Shadows => self.shadows,
+            GradingWheelKind::Midtones => self.midtones,
+            GradingWheelKind::Highlights => self.highlights,
+            GradingWheelKind::Global => self.global,
+        }
+    }
+
+    pub fn wheel_mut(&mut self, kind: GradingWheelKind) -> &mut ColorWheel {
+        match kind {
+            GradingWheelKind::Shadows => &mut self.shadows,
+            GradingWheelKind::Midtones => &mut self.midtones,
+            GradingWheelKind::Highlights => &mut self.highlights,
+            GradingWheelKind::Global => &mut self.global,
+        }
+    }
+
+    pub fn is_identity(&self) -> bool {
+        self.shadows.is_identity()
+            && self.midtones.is_identity()
+            && self.highlights.is_identity()
+            && self.global.is_identity()
+    }
+
+    pub fn clamp_in_place(&mut self) {
+        self.shadows.clamp_in_place();
+        self.midtones.clamp_in_place();
+        self.highlights.clamp_in_place();
+        self.global.clamp_in_place();
+        self.blending = self.blending.clamp(0.0, 100.0);
+        self.balance = self.balance.clamp(-100.0, 100.0);
+    }
+}
+
+/// Finishing effects: Post-crop Vignette and procedural Film Grain.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EffectsParams {
+    /// Post-crop vignette strength (`-100.0..=100.0`, negative darkens corners).
+    pub vignette_amount: f32,
+    /// Distance from center where vignette begins (`0.0..=100.0`, default `50.0`).
+    pub vignette_midpoint: f32,
+    /// Shape from rounded rectangle (`-100`) to circle (`0`) to oval (`+100`).
+    pub vignette_roundness: f32,
+    /// Falloff softness (`0.0..=100.0`, default `50.0`).
+    pub vignette_feather: f32,
+    /// Protects bright highlights from darkening (`0.0..=100.0`, default `0.0`).
+    pub vignette_highlights: f32,
+    /// Film grain amount (`0.0..=100.0`, default `0.0`).
+    pub grain_amount: f32,
+    /// Grain particle scale (`0.0..=100.0`, default `25.0`).
+    pub grain_size: f32,
+    /// Grain organic clump irregularity (`0.0..=100.0`, default `50.0`).
+    pub grain_roughness: f32,
+}
+
+impl Default for EffectsParams {
+    fn default() -> Self {
+        Self {
+            vignette_amount: 0.0,
+            vignette_midpoint: 50.0,
+            vignette_roundness: 0.0,
+            vignette_feather: 50.0,
+            vignette_highlights: 0.0,
+            grain_amount: 0.0,
+            grain_size: 25.0,
+            grain_roughness: 50.0,
+        }
+    }
+}
+
+impl EffectsParams {
+    pub fn has_vignette(&self) -> bool {
+        self.vignette_amount.abs() > 1e-4
+    }
+
+    pub fn has_grain(&self) -> bool {
+        self.grain_amount > 1e-4
+    }
+
+    pub fn is_identity(&self) -> bool {
+        !self.has_vignette() && !self.has_grain()
+    }
+
+    pub fn clamp_in_place(&mut self) {
+        self.vignette_amount = self.vignette_amount.clamp(-100.0, 100.0);
+        self.vignette_midpoint = self.vignette_midpoint.clamp(0.0, 100.0);
+        self.vignette_roundness = self.vignette_roundness.clamp(-100.0, 100.0);
+        self.vignette_feather = self.vignette_feather.clamp(0.0, 100.0);
+        self.vignette_highlights = self.vignette_highlights.clamp(0.0, 100.0);
+        self.grain_amount = self.grain_amount.clamp(0.0, 100.0);
+        self.grain_size = self.grain_size.clamp(0.0, 100.0);
+        self.grain_roughness = self.grain_roughness.clamp(0.0, 100.0);
+    }
+}
+
+/// Selective categories included when copying/pasting edits or applying presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopyMask {
+    pub light: bool,
+    pub curves: bool,
+    pub color: bool,
+    pub hsl: bool,
+    pub grading: bool,
+    pub lut: bool,
+    pub effects: bool,
+    pub geometry: bool,
+}
+
+impl Default for CopyMask {
+    fn default() -> Self {
+        // By default copy all tonal/color/effect edits, excluding photo-specific crop/geometry.
+        Self {
+            light: true,
+            curves: true,
+            color: true,
+            hsl: true,
+            grading: true,
+            lut: true,
+            effects: true,
+            geometry: false,
+        }
+    }
+}
+
+/// A named snapshot of an `EditRecipe` saved per photograph (M2 Versions panel).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedVersion {
+    pub name: String,
+    pub created_unix: u64,
+    pub recipe: EditRecipe,
+}
+
 /// Geometry & framing parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct GeometryParams {
@@ -268,9 +481,12 @@ impl GeometryParams {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct EditRecipe {
     pub light: LightParams,
+    pub curves: crate::curve::ToneCurveParams,
     pub color: ColorParams,
     pub hsl: HslParams,
+    pub grading: ColorGradingParams,
     pub lut: LutParams,
+    pub effects: EffectsParams,
     pub geometry: GeometryParams,
 }
 
@@ -278,10 +494,76 @@ impl EditRecipe {
     /// Returns `true` if all edit controls are at their neutral identity values.
     pub fn is_identity(&self) -> bool {
         self.light == LightParams::default()
+            && self.curves.is_identity()
             && self.color == ColorParams::default()
             && self.hsl.is_identity()
+            && self.grading.is_identity()
             && self.lut.name.is_none()
+            && self.effects.is_identity()
             && self.geometry.is_identity()
+    }
+
+    /// Selectively copies categories enabled in `mask` from `source` into `self`.
+    pub fn apply_from(&mut self, source: &EditRecipe, mask: CopyMask) {
+        if mask.light {
+            self.light = source.light;
+        }
+        if mask.curves {
+            self.curves = source.curves.clone();
+        }
+        if mask.color {
+            self.color = source.color;
+        }
+        if mask.hsl {
+            self.hsl = source.hsl;
+        }
+        if mask.grading {
+            self.grading = source.grading;
+        }
+        if mask.lut {
+            self.lut = source.lut.clone();
+        }
+        if mask.effects {
+            self.effects = source.effects;
+        }
+        if mask.geometry {
+            self.geometry = source.geometry;
+        }
+        self.clamp_in_place();
+    }
+
+    /// Concise human-readable summary of modified sections (used in Versions & Presets UI).
+    pub fn modified_summary(&self) -> String {
+        let mut parts = Vec::new();
+        if self.light != LightParams::default() {
+            parts.push("Light");
+        }
+        if !self.curves.is_identity() {
+            parts.push("Curve");
+        }
+        if self.color != ColorParams::default() {
+            parts.push("Color");
+        }
+        if !self.hsl.is_identity() {
+            parts.push("HSL");
+        }
+        if !self.grading.is_identity() {
+            parts.push("Grade");
+        }
+        if self.lut.name.is_some() {
+            parts.push("LUT");
+        }
+        if !self.effects.is_identity() {
+            parts.push("FX");
+        }
+        if !self.geometry.is_identity() {
+            parts.push("Crop");
+        }
+        if parts.is_empty() {
+            "Original".to_string()
+        } else {
+            parts.join(" · ")
+        }
     }
 
     /// Clamps every parameter to its documented PRD bounds.
@@ -292,6 +574,7 @@ impl EditRecipe {
         self.light.shadows = self.light.shadows.clamp(-100.0, 100.0);
         self.light.whites = self.light.whites.clamp(-100.0, 100.0);
         self.light.blacks = self.light.blacks.clamp(-100.0, 100.0);
+        self.curves.clamp_in_place();
         self.color.temp = self.color.temp.clamp(-100.0, 100.0);
         self.color.tint = self.color.tint.clamp(-100.0, 100.0);
         self.color.vibrance = self.color.vibrance.clamp(-100.0, 100.0);
@@ -301,7 +584,9 @@ impl EditRecipe {
             band.saturation = band.saturation.clamp(-100.0, 100.0);
             band.luminance = band.luminance.clamp(-100.0, 100.0);
         }
+        self.grading.clamp_in_place();
         self.lut.intensity = self.lut.intensity.clamp(0.0, 200.0);
+        self.effects.clamp_in_place();
         self.geometry.crop = self.geometry.crop.clamped();
         self.geometry.straighten_deg = self.geometry.straighten_deg.clamp(-45.0, 45.0);
         self.geometry.rotate_90 %= 4;
@@ -324,13 +609,38 @@ mod tests {
         recipe.light.exposure = 12.0;
         recipe.color.saturation = -250.0;
         recipe.hsl.bands[0].hue = 150.0;
+        recipe.grading.shadows = ColorWheel::new(400.0, 150.0, -200.0);
+        recipe.effects.vignette_amount = -150.0;
+        recipe.effects.grain_amount = 140.0;
         recipe.lut.intensity = 300.0;
         recipe.geometry.rotate_90 = 5;
         recipe.clamp_in_place();
         assert_eq!(recipe.light.exposure, 5.0);
         assert_eq!(recipe.color.saturation, -100.0);
         assert_eq!(recipe.hsl.bands[0].hue, 100.0);
+        assert!((recipe.grading.shadows.hue - 40.0).abs() < 1e-4);
+        assert_eq!(recipe.grading.shadows.sat, 100.0);
+        assert_eq!(recipe.grading.shadows.lum, -100.0);
+        assert_eq!(recipe.effects.vignette_amount, -100.0);
+        assert_eq!(recipe.effects.grain_amount, 100.0);
         assert_eq!(recipe.lut.intensity, 200.0);
         assert_eq!(recipe.geometry.rotate_90, 1);
+    }
+
+    #[test]
+    fn selective_copy_mask_preserves_unselected_categories() {
+        let mut src = EditRecipe::default();
+        src.light.exposure = 1.0;
+        src.effects.vignette_amount = -40.0;
+        src.geometry.rotate_90 = 1;
+
+        let mut dst = EditRecipe::default();
+        dst.geometry.rotate_90 = 2;
+
+        let mask = CopyMask::default(); // geometry = false
+        dst.apply_from(&src, mask);
+        assert_eq!(dst.light.exposure, 1.0);
+        assert_eq!(dst.effects.vignette_amount, -40.0);
+        assert_eq!(dst.geometry.rotate_90, 2);
     }
 }

@@ -12,11 +12,12 @@ use std::sync::OnceLock;
 use std::thread;
 
 use kalab_core::color::{
-    build_linear_to_srgb_lut, build_srgb8_to_linear_lut, hue_band_weight, linear_luma,
-    linear_to_srgb, oklab_to_linear_srgb, srgb_to_linear, white_balance_gains,
+    build_linear_to_srgb_lut, build_srgb8_to_linear_lut, grading_wheel_to_oklab_ab,
+    hue_band_weight, linear_luma, linear_to_srgb, oklab_to_linear_srgb, srgb_to_linear,
+    white_balance_gains,
 };
 use kalab_core::lut::Lut3D;
-use kalab_core::recipe::{EditRecipe, GeometryParams, HslChannel, LutPlacement};
+use kalab_core::recipe::{EditRecipe, EffectsParams, GeometryParams, HslChannel, LutPlacement};
 
 static SRGB8_TO_LIN: OnceLock<[f32; 256]> = OnceLock::new();
 static LIN_TO_SRGB: OnceLock<[f32; 4096]> = OnceLock::new();
@@ -267,6 +268,240 @@ pub struct RenderFlags {
     pub bypass_edits: bool,
 }
 
+#[derive(Clone, Copy)]
+struct PreparedGrading {
+    active: bool,
+    sh_a: f32,
+    sh_b: f32,
+    sh_l: f32,
+    mid_a: f32,
+    mid_b: f32,
+    mid_l: f32,
+    hi_a: f32,
+    hi_b: f32,
+    hi_l: f32,
+    gl_a: f32,
+    gl_b: f32,
+    gl_l: f32,
+    pivot: f32,
+    spread: f32,
+}
+
+impl PreparedGrading {
+    fn new(recipe: &EditRecipe) -> Self {
+        let g = &recipe.grading;
+        if g.is_identity() {
+            return Self {
+                active: false,
+                sh_a: 0.0,
+                sh_b: 0.0,
+                sh_l: 0.0,
+                mid_a: 0.0,
+                mid_b: 0.0,
+                mid_l: 0.0,
+                hi_a: 0.0,
+                hi_b: 0.0,
+                hi_l: 0.0,
+                gl_a: 0.0,
+                gl_b: 0.0,
+                gl_l: 0.0,
+                pivot: 0.5,
+                spread: 0.33,
+            };
+        }
+        let [sh_a, sh_b] = grading_wheel_to_oklab_ab(g.shadows.hue, g.shadows.sat);
+        let [mid_a, mid_b] = grading_wheel_to_oklab_ab(g.midtones.hue, g.midtones.sat);
+        let [hi_a, hi_b] = grading_wheel_to_oklab_ab(g.highlights.hue, g.highlights.sat);
+        let [gl_a, gl_b] = grading_wheel_to_oklab_ab(g.global.hue, g.global.sat);
+        let balance = (g.balance / 100.0).clamp(-1.0, 1.0);
+        let blending = (g.blending / 100.0).clamp(0.0, 1.0);
+        Self {
+            active: true,
+            sh_a,
+            sh_b,
+            sh_l: (g.shadows.lum / 100.0) * 0.20,
+            mid_a,
+            mid_b,
+            mid_l: (g.midtones.lum / 100.0) * 0.20,
+            hi_a,
+            hi_b,
+            hi_l: (g.highlights.lum / 100.0) * 0.20,
+            gl_a,
+            gl_b,
+            gl_l: (g.global.lum / 100.0) * 0.18,
+            pivot: 0.50 - balance * 0.20,
+            spread: 0.16 + blending * 0.34,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PreparedEffects {
+    active: bool,
+    has_vignette: bool,
+    has_grain: bool,
+    vig_amount: f32,
+    vig_inner: f32,
+    vig_inv_feather: f32,
+    vig_roundness: f32,
+    vig_highlights: f32,
+    aspect_x: f32,
+    aspect_y: f32,
+    grain_strength: f32,
+    grain_freq_x: f32,
+    grain_freq_y: f32,
+    grain_roughness: f32,
+}
+
+impl PreparedEffects {
+    fn new(fx: &EffectsParams, out_w: u32, out_h: u32) -> Self {
+        let has_vignette = fx.has_vignette();
+        let has_grain = fx.has_grain();
+        let w = out_w.max(1) as f32;
+        let h = out_h.max(1) as f32;
+        let long = w.max(h);
+        let aspect_x = w / long;
+        let aspect_y = h / long;
+
+        let inner = (fx.vignette_midpoint / 100.0).clamp(0.0, 1.0) * 0.95;
+        let fw = 0.08 + (fx.vignette_feather / 100.0).clamp(0.0, 1.0) * 0.95;
+
+        // Resolution-independent grain grid frequency across the long edge so preview matches export.
+        let base_freq = 1280.0 / (0.65 + (fx.grain_size / 100.0).clamp(0.0, 1.0) * 2.75);
+        Self {
+            active: has_vignette || has_grain,
+            has_vignette,
+            has_grain,
+            vig_amount: (fx.vignette_amount / 100.0).clamp(-1.0, 1.0),
+            vig_inner: inner,
+            vig_inv_feather: 1.0 / fw,
+            vig_roundness: (fx.vignette_roundness / 100.0).clamp(-1.0, 1.0),
+            vig_highlights: (fx.vignette_highlights / 100.0).clamp(0.0, 1.0),
+            aspect_x,
+            aspect_y,
+            grain_strength: (fx.grain_amount / 100.0).clamp(0.0, 1.0) * 0.22,
+            grain_freq_x: base_freq * aspect_x,
+            grain_freq_y: base_freq * aspect_y,
+            grain_roughness: (fx.grain_roughness / 100.0).clamp(0.0, 1.0),
+        }
+    }
+
+    #[inline]
+    fn apply(&self, mut rgb: [f32; 3], u: f32, v: f32) -> [f32; 3] {
+        if self.has_vignette {
+            let dx = (u - 0.5) * 2.0;
+            let dy = (v - 0.5) * 2.0;
+            let dist = if self.vig_roundness < 0.0 {
+                let r_ell = (dx * dx + dy * dy).sqrt();
+                let r_box = dx.abs().max(dy.abs());
+                let k = -self.vig_roundness;
+                r_ell + (r_box - r_ell) * (k * 0.72)
+            } else if self.vig_roundness > 0.0 {
+                let r_ell = (dx * dx + dy * dy).sqrt();
+                let cdx = dx * self.aspect_x;
+                let cdy = dy * self.aspect_y;
+                let r_circ =
+                    (cdx * cdx + cdy * cdy).sqrt() / self.aspect_x.min(self.aspect_y).max(0.25);
+                r_ell + (r_circ - r_ell) * self.vig_roundness
+            } else {
+                (dx * dx + dy * dy).sqrt()
+            };
+
+            let t = ((dist - self.vig_inner) * self.vig_inv_feather).clamp(0.0, 1.0);
+            let mask = t * t * (3.0 - 2.0 * t);
+            if mask > 1e-5 {
+                if self.vig_amount < 0.0 {
+                    let hl_prot = if self.vig_highlights > 1e-4 {
+                        let y = linear_luma(rgb).clamp(0.0, 1.5).sqrt();
+                        let ht = ((y - 0.35) * (1.0 / 0.65)).clamp(0.0, 1.0);
+                        1.0 - self.vig_highlights * (ht * ht * (3.0 - 2.0 * ht))
+                    } else {
+                        1.0
+                    };
+                    let mult = fast_exp2(self.vig_amount * 2.6 * mask * hl_prot);
+                    rgb[0] *= mult;
+                    rgb[1] *= mult;
+                    rgb[2] *= mult;
+                } else {
+                    let lift = self.vig_amount * 0.80 * mask;
+                    rgb[0] = rgb[0] * (1.0 + lift * 1.2) + lift * 0.16;
+                    rgb[1] = rgb[1] * (1.0 + lift * 1.2) + lift * 0.16;
+                    rgb[2] = rgb[2] * (1.0 + lift * 1.2) + lift * 0.16;
+                }
+            }
+        }
+
+        if self.has_grain {
+            let gx = u * self.grain_freq_x;
+            let gy = v * self.grain_freq_y;
+            let coarse = value_noise_2d(gx, gy);
+            let n = if self.grain_roughness > 0.02 {
+                let fine = value_noise_2d(gx * 2.13 + 17.3, gy * 2.13 + 31.7);
+                coarse * (1.0 - self.grain_roughness * 0.55) + fine * (self.grain_roughness * 0.55)
+            } else {
+                coarse
+            };
+            // Convert linear pixel luma to perceptual space for natural silver-halide midtone weighting.
+            let y = linear_luma(rgb).clamp(0.0, 1.0);
+            let p = fast_linear_to_srgb(y);
+            let env = (4.0 * p * (1.0 - p)).sqrt().clamp(0.14, 1.0);
+            let delta = n * self.grain_strength * env;
+            // Apply in perceptual sRGB space so grain feels uniform across tones.
+            rgb[0] = fast_srgb_to_linear((fast_linear_to_srgb(rgb[0]) + delta).clamp(0.0, 1.0));
+            rgb[1] = fast_srgb_to_linear((fast_linear_to_srgb(rgb[1]) + delta).clamp(0.0, 1.0));
+            rgb[2] = fast_srgb_to_linear((fast_linear_to_srgb(rgb[2]) + delta).clamp(0.0, 1.0));
+        }
+
+        rgb
+    }
+}
+
+#[inline]
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let denom = edge1 - edge0;
+    if denom.abs() < 1e-6 {
+        return if x >= edge1 { 1.0 } else { 0.0 };
+    }
+    let t = ((x - edge0) / denom).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[inline]
+fn hash2_signed(ix: i32, iy: i32) -> f32 {
+    let mut n = (ix as u32)
+        .wrapping_mul(374_761_393)
+        .wrapping_add((iy as u32).wrapping_mul(668_265_263));
+    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
+    n ^= n >> 16;
+    // Map to [-1.0, 1.0].
+    ((n & 0x00FF_FFFF) as f32) * (2.0 / 16_777_215.0) - 1.0
+}
+
+#[inline]
+fn value_noise_2d(x: f32, y: f32) -> f32 {
+    let x0 = x.floor() as i32;
+    let y0 = y.floor() as i32;
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sy = fy * fy * (3.0 - 2.0 * fy);
+    let n00 = hash2_signed(x0, y0);
+    let n10 = hash2_signed(x0 + 1, y0);
+    let n01 = hash2_signed(x0, y0 + 1);
+    let n11 = hash2_signed(x0 + 1, y0 + 1);
+    let nx0 = n00 + (n10 - n00) * sx;
+    let nx1 = n01 + (n11 - n01) * sx;
+    nx0 + (nx1 - nx0) * sy
+}
+
+#[inline]
+fn sample_curve_lut(lut: &[f32; 1024], x: f32) -> f32 {
+    let f = x.clamp(0.0, 1.0) * 1023.0;
+    let idx = (f as usize).min(1022);
+    let frac = f - idx as f32;
+    lut[idx] + (lut[idx + 1] - lut[idx]) * frac
+}
+
 /// Precomputed per-frame Stage 5 constants so the inner pixel loop stays branch-minimal.
 struct PreparedStage5<'a> {
     wb_gains: [f32; 3],
@@ -280,11 +515,13 @@ struct PreparedStage5<'a> {
     whites: f32,
     blacks: f32,
     has_tonal_regions: bool,
+    curve_luts: Option<[[f32; 1024]; 3]>,
     vibrance: f32,
     saturation: f32,
     has_oklab_color: bool,
     hsl_active: bool,
     bw_mix: bool,
+    grading: PreparedGrading,
     /// Precomputed 256-bin hue table: `[d_hue_rad, cos_full, sin_full, sat_mult, d_lum]`.
     hsl_hue_lut: [[f32; 5]; 256],
     /// Precomputed 256-bin skin-tone protection factor for Vibrance.
@@ -316,10 +553,18 @@ impl<'a> PreparedStage5<'a> {
             || whites.abs() > 1e-4
             || blacks.abs() > 1e-4;
 
+        let curve_luts = if recipe.curves.is_identity() {
+            None
+        } else {
+            Some(recipe.curves.bake_rgb_luts())
+        };
+
         let vibrance = recipe.color.vibrance / 100.0;
         let saturation = recipe.color.saturation / 100.0;
         let hsl_active = !recipe.hsl.is_identity();
-        let has_oklab_color = vibrance.abs() > 1e-4 || saturation.abs() > 1e-4 || hsl_active;
+        let grading = PreparedGrading::new(recipe);
+        let has_oklab_color =
+            vibrance.abs() > 1e-4 || saturation.abs() > 1e-4 || hsl_active || grading.active;
 
         let mut hsl_hue_lut = [[0.0_f32, 1.0, 0.0, 1.0, 0.0]; 256];
         if hsl_active {
@@ -380,11 +625,13 @@ impl<'a> PreparedStage5<'a> {
             whites,
             blacks,
             has_tonal_regions,
+            curve_luts,
             vibrance,
             saturation,
             has_oklab_color,
             hsl_active,
             bw_mix: recipe.hsl.bw_mix,
+            grading,
             hsl_hue_lut,
             skin_prot_lut,
             lut: active_lut,
@@ -486,7 +733,16 @@ impl<'a> PreparedStage5<'a> {
             }
         }
 
-        // 5. Oklab Vibrance, Saturation & 8-Band OkLCh HSL Color Mixer.
+        // 4b. Tone Curves (Parametric + Master + R/G/B Fritsch-Carlson monotone splines).
+        if let Some(ref luts) = self.curve_luts {
+            for (c, lut) in luts.iter().enumerate() {
+                let s = fast_linear_to_srgb(rgb[c]);
+                let mapped = sample_curve_lut(lut, s);
+                rgb[c] = fast_srgb_to_linear(mapped);
+            }
+        }
+
+        // 5. Oklab Vibrance, Saturation, 8-Band OkLCh HSL Color Mixer & 3-Way Color Grading.
         if self.has_oklab_color {
             let clamped = [rgb[0].max(0.0), rgb[1].max(0.0), rgb[2].max(0.0)];
             let mut lab = fast_linear_srgb_to_oklab(clamped);
@@ -544,6 +800,29 @@ impl<'a> PreparedStage5<'a> {
                 lab[2] *= scale;
             }
 
+            // 5b. 3-Way + Global Color Grading (Shadows / Midtones / Highlights / Global).
+            if self.grading.active {
+                let g = &self.grading;
+                let l = lab[0].clamp(0.0, 1.0);
+                let lo = (g.pivot - g.spread).max(0.0);
+                let hi = (g.pivot + g.spread).min(1.0);
+                let w_sh = 1.0 - smoothstep(lo, (g.pivot + g.spread * 0.40).min(0.98), l);
+                let w_hi = smoothstep((g.pivot - g.spread * 0.40).max(0.02), hi, l);
+                let mid_dist = ((l - g.pivot) / (g.spread * 1.15).max(0.15)).abs();
+                let w_mid = (1.0 - mid_dist).clamp(0.0, 1.0);
+                let w_mid = w_mid * w_mid * (3.0 - 2.0 * w_mid);
+
+                // Gently protect pure black and clipped white endpoints from flat color fog.
+                let tint_env = ((l * 7.5).min(1.0) * ((1.0 - l) * 5.0).min(1.0)).max(0.12);
+                let lum_env = (4.0 * l * (1.0 - l)).clamp(0.05, 1.0);
+
+                lab[1] += (w_sh * g.sh_a + w_mid * g.mid_a + w_hi * g.hi_a + g.gl_a) * tint_env;
+                lab[2] += (w_sh * g.sh_b + w_mid * g.mid_b + w_hi * g.hi_b + g.gl_b) * tint_env;
+                lab[0] = (lab[0]
+                    + (w_sh * g.sh_l + w_mid * g.mid_l + w_hi * g.hi_l + g.gl_l) * lum_env)
+                    .clamp(0.0, 1.15);
+            }
+
             rgb = oklab_to_linear_srgb(lab);
         }
 
@@ -558,7 +837,7 @@ impl<'a> PreparedStage5<'a> {
     }
 }
 
-/// Evaluates Stage 5 (Global Tone & Color + HSL) for a single linear RGB pixel (golden test API).
+/// Evaluates Stage 5 (Global Tone, Curves, Color, HSL & 3-Way Grading) for a single linear RGB pixel.
 #[inline]
 pub fn eval_global_tone_color_linear(rgb: [f32; 3], recipe: &EditRecipe) -> [f32; 3] {
     PreparedStage5::new(recipe, None).eval_linear(rgb)
@@ -598,14 +877,29 @@ pub fn render_preview(
         geom.crop = kalab_core::recipe::CropRect::default();
     }
 
-    let prepared = if flags.bypass_edits {
-        PreparedStage5::new(&EditRecipe::default(), None)
+    let (out_w, out_h) = geometry_output_dims(src.width, src.height, &geom);
+    let (prepared, effects) = if flags.bypass_edits {
+        let id = EditRecipe::default();
+        (
+            PreparedStage5::new(&id, None),
+            PreparedEffects::new(&id.effects, out_w, out_h),
+        )
     } else {
-        PreparedStage5::new(recipe, active_lut)
+        (
+            PreparedStage5::new(recipe, active_lut),
+            PreparedEffects::new(&recipe.effects, out_w, out_h),
+        )
     };
 
-    let (out_w, out_h) = geometry_output_dims(src.width, src.height, &geom);
-    render_linear_with_geometry(src, out_w, out_h, &geom, &prepared, flags.show_clipping)
+    render_linear_with_geometry(
+        src,
+        out_w,
+        out_h,
+        &geom,
+        &prepared,
+        &effects,
+        flags.show_clipping,
+    )
 }
 
 /// Renders a full-resolution (or optionally resized) export directly from `WorkingImage`'s
@@ -630,6 +924,7 @@ pub fn render_export(
     };
 
     let prepared = PreparedStage5::new(recipe, active_lut);
+    let effects = PreparedEffects::new(&recipe.effects, out_w, out_h);
     let srgb_lut = srgb8_lut();
     let num_threads = worker_count(out_h);
     let mut out_rgba = vec![0u8; (out_w as usize) * (out_h as usize) * 4];
@@ -638,6 +933,8 @@ pub fn render_export(
     let geom_identity =
         geom.is_identity() && out_w == image.source_width && out_h == image.source_height;
     let mapper = GeometryMapper::new(image.source_width, image.source_height, out_w, out_h, &geom);
+    let inv_w = 1.0 / out_w.max(1) as f32;
+    let inv_h = 1.0 / out_h.max(1) as f32;
 
     let histograms: Vec<Histogram256> = thread::scope(|s| {
         let mut handles = Vec::with_capacity(num_threads);
@@ -651,11 +948,13 @@ pub fn render_export(
             let sw = image.source_width;
             let sh = image.source_height;
             let prep = &prepared;
+            let fx = &effects;
 
             handles.push(s.spawn(move || {
                 let mut hist = Histogram256::default();
                 for local_y in 0..row_count {
                     let y = y_start + local_y;
+                    let v = (y as f32 + 0.5) * inv_h;
                     let row_out = &mut chunk
                         [local_y * (out_w as usize) * 4..(local_y + 1) * (out_w as usize) * 4];
                     for x in 0..(out_w as usize) {
@@ -670,7 +969,10 @@ pub fn render_export(
                             let (sx, sy) = mapper.map(x as f32, y as f32);
                             sample_rgba8_bilinear_linear(src_rgba, sw, sh, sx, sy, srgb_lut)
                         };
-                        let graded = prep.eval_linear(lin);
+                        let mut graded = prep.eval_linear(lin);
+                        if fx.active {
+                            graded = fx.apply(graded, (x as f32 + 0.5) * inv_w, v);
+                        }
                         let px = finish_pixel(graded, false, &mut hist);
                         let o = x * 4;
                         row_out[o..o + 4].copy_from_slice(&px);
@@ -698,7 +1000,7 @@ pub fn render_export(
     }
 }
 
-/// Bakes Kalab's current color/tone/HSL/LUT pipeline into a standard `.cube` 3D LUT (e.g. size 33).
+/// Bakes Kalab's current color/tone/curves/HSL/grading/LUT pipeline into a standard `.cube` 3D LUT (e.g. size 33).
 pub fn bake_cube_lut(
     title: impl Into<String>,
     size: usize,
@@ -723,6 +1025,7 @@ fn render_linear_with_geometry(
     out_h: u32,
     geom: &GeometryParams,
     prepared: &PreparedStage5<'_>,
+    effects: &PreparedEffects,
     show_clipping: bool,
 ) -> RenderedFrame {
     let num_threads = worker_count(out_h);
@@ -730,6 +1033,8 @@ fn render_linear_with_geometry(
     let rows_per_chunk = (out_h as usize).div_ceil(num_threads);
     let geom_identity = geom.is_identity() && out_w == src.width && out_h == src.height;
     let mapper = GeometryMapper::new(src.width, src.height, out_w, out_h, geom);
+    let inv_w = 1.0 / out_w.max(1) as f32;
+    let inv_h = 1.0 / out_h.max(1) as f32;
 
     let histograms: Vec<Histogram256> = thread::scope(|s| {
         let mut handles = Vec::with_capacity(num_threads);
@@ -743,22 +1048,39 @@ fn render_linear_with_geometry(
                 let mut hist = Histogram256::default();
                 for local_y in 0..row_count {
                     let y = y_start + local_y;
+                    let v = (y as f32 + 0.5) * inv_h;
                     let row_out = &mut chunk
                         [local_y * (out_w as usize) * 4..(local_y + 1) * (out_w as usize) * 4];
                     if geom_identity {
                         let row_src =
                             &src.pixels[y * (src.width as usize)..(y + 1) * (src.width as usize)];
-                        for (x, &lin) in row_src.iter().enumerate() {
-                            let graded = prepared.eval_linear(lin);
-                            let px = finish_pixel(graded, show_clipping, &mut hist);
-                            let o = x * 4;
-                            row_out[o..o + 4].copy_from_slice(&px);
+                        if effects.active {
+                            for (x, &lin) in row_src.iter().enumerate() {
+                                let graded = effects.apply(
+                                    prepared.eval_linear(lin),
+                                    (x as f32 + 0.5) * inv_w,
+                                    v,
+                                );
+                                let px = finish_pixel(graded, show_clipping, &mut hist);
+                                let o = x * 4;
+                                row_out[o..o + 4].copy_from_slice(&px);
+                            }
+                        } else {
+                            for (x, &lin) in row_src.iter().enumerate() {
+                                let graded = prepared.eval_linear(lin);
+                                let px = finish_pixel(graded, show_clipping, &mut hist);
+                                let o = x * 4;
+                                row_out[o..o + 4].copy_from_slice(&px);
+                            }
                         }
                     } else {
                         for x in 0..(out_w as usize) {
                             let (sx, sy) = mapper.map(x as f32, y as f32);
                             let lin = sample_linear_bilinear(src, sx, sy);
-                            let graded = prepared.eval_linear(lin);
+                            let mut graded = prepared.eval_linear(lin);
+                            if effects.active {
+                                graded = effects.apply(graded, (x as f32 + 0.5) * inv_w, v);
+                            }
                             let px = finish_pixel(graded, show_clipping, &mut hist);
                             let o = x * 4;
                             row_out[o..o + 4].copy_from_slice(&px);
@@ -1185,5 +1507,95 @@ mod tests {
         let frame = render_export(&img, &recipe, None, None);
         assert_eq!(frame.width, 50);
         assert_eq!(frame.height, 100);
+    }
+
+    #[test]
+    fn tone_curve_adjusts_shadows_and_per_channel_red() {
+        let mut recipe = EditRecipe::default();
+        recipe
+            .curves
+            .insert_point(kalab_core::curve::CurveChannel::Master, 0.25, 0.14);
+        recipe
+            .curves
+            .insert_point(kalab_core::curve::CurveChannel::Red, 0.5, 0.68);
+        let dark = eval_pixel_srgb8([64, 64, 64], &recipe);
+        assert!(dark[1] < 50, "expected shadow darken, got {dark:?}");
+        let mid = eval_pixel_srgb8([128, 128, 128], &recipe);
+        assert!(
+            mid[0] > mid[1] + 20,
+            "expected red channel boost, got {mid:?}"
+        );
+    }
+
+    #[test]
+    fn three_way_grading_tints_shadows_cool_and_highlights_warm() {
+        let mut recipe = EditRecipe::default();
+        recipe.grading.shadows = kalab_core::recipe::ColorWheel::new(205.0, 50.0, 0.0);
+        recipe.grading.highlights = kalab_core::recipe::ColorWheel::new(40.0, 50.0, 0.0);
+
+        let shadow = eval_pixel_srgb8([48, 48, 48], &recipe);
+        assert!(
+            shadow[2] > shadow[0] + 5,
+            "expected cool shadow tint, got {shadow:?}"
+        );
+
+        let hi = eval_pixel_srgb8([215, 215, 215], &recipe);
+        assert!(
+            hi[0] > hi[2] + 5,
+            "expected warm highlight tint, got {hi:?}"
+        );
+    }
+
+    #[test]
+    fn post_crop_vignette_darkens_corners_while_preserving_center() {
+        let rgba = vec![160u8; 120 * 80 * 4];
+        let img = WorkingImage::from_rgba8(120, 80, rgba);
+        let mut recipe = EditRecipe::default();
+        recipe.effects.vignette_amount = -60.0;
+        let frame = render_export(&img, &recipe, None, None);
+        let center_idx = (40 * 120 + 60) * 4;
+        let corner_idx = 0;
+        assert!(
+            frame.rgba[center_idx] >= 156,
+            "center should remain bright: {}",
+            frame.rgba[center_idx]
+        );
+        assert!(
+            frame.rgba[corner_idx] < 110,
+            "corner should darken significantly: {}",
+            frame.rgba[corner_idx]
+        );
+    }
+
+    #[test]
+    fn film_grain_is_deterministic_and_adds_midtone_texture() {
+        let rgba = vec![128u8; 96 * 64 * 4];
+        let img = WorkingImage::from_rgba8(96, 64, rgba);
+        let mut recipe = EditRecipe::default();
+        recipe.effects.grain_amount = 45.0;
+        recipe.effects.grain_size = 30.0;
+        let a = render_export(&img, &recipe, None, None);
+        let b = render_export(&img, &recipe, None, None);
+        assert_eq!(a.rgba, b.rgba, "grain must be deterministic");
+        let min_v = a
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[0])
+            .min()
+            .unwrap();
+        let max_v = a
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[0])
+            .max()
+            .unwrap();
+        assert!(
+            max_v > min_v + 12,
+            "grain should produce visible tonal variation: min={min_v}, max={max_v}"
+        );
     }
 }

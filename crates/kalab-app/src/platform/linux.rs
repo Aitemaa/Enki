@@ -263,6 +263,11 @@ impl WaylandApp {
             wp_cursor_shape_device_v1::Shape::Grab
         } else if matches!(
             self.state.hovered,
+            Some(HitTarget::CurveCanvas | HitTarget::GradingWheel(_))
+        ) {
+            wp_cursor_shape_device_v1::Shape::Crosshair
+        } else if matches!(
+            self.state.hovered,
             Some(
                 HitTarget::TopOpen
                     | HitTarget::TopZoomToggle
@@ -275,6 +280,11 @@ impl WaylandApp {
                     | HitTarget::TopHelp
                     | HitTarget::ToolRail(_)
                     | HitTarget::Slider(_)
+                    | HitTarget::LightSubTab(_)
+                    | HitTarget::CurveMode(_)
+                    | HitTarget::CurvePreset(_)
+                    | HitTarget::ColorSubTab(_)
+                    | HitTarget::GradingView(_)
                     | HitTarget::HslChannel(_)
                     | HitTarget::HslBwToggle
                     | HitTarget::LutBuiltin(_)
@@ -290,7 +300,19 @@ impl WaylandApp {
                     | HitTarget::ResetCrop
                     | HitTarget::AutoTone
                     | HitTarget::AutoWb
+                    | HitTarget::CopySettings
+                    | HitTarget::PasteSettings
+                    | HitTarget::CopyMaskToggle(_)
+                    | HitTarget::SaveUserPreset
+                    | HitTarget::ApplyBuiltinPreset(_)
+                    | HitTarget::ApplyUserPreset(_)
+                    | HitTarget::DeleteUserPreset(_)
+                    | HitTarget::SaveVersionSnapshot
+                    | HitTarget::RestoreOriginalVersion
+                    | HitTarget::RestoreVersion(_)
+                    | HitTarget::DeleteVersion(_)
                     | HitTarget::ResetActivePanel
+                    | HitTarget::ExportScope(_)
                     | HitTarget::ExportConfirm
                     | HitTarget::ExportFormat(_)
                     | HitTarget::ExportLongEdge(_)
@@ -334,6 +356,14 @@ impl WaylandApp {
                 let suggested = default_export_name(&self.state.display_name, ext);
                 if let Some(p) = save_file_dialog("Export Image — Kalab", &suggested) {
                     if let Err(e) = self.state.export_current_image(&p) {
+                        self.state.set_toast(e);
+                    }
+                    self.needs_redraw = true;
+                }
+            }
+            HostAction::BatchExportDirDialog => {
+                if let Some(dir) = pick_dir_dialog("Select Batch Export Folder — Kalab") {
+                    if let Err(e) = self.state.batch_export_to_dir(&dir) {
                         self.state.set_toast(e);
                     }
                     self.needs_redraw = true;
@@ -690,6 +720,30 @@ fn save_file_dialog(title: &str, suggested_name: &str) -> Option<PathBuf> {
     }
     if let Ok(out) = Command::new("kdialog")
         .args(["--getsavefilename", suggested_name, "--title", title])
+        .output()
+        && out.status.success()
+    {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !s.is_empty() {
+            return Some(PathBuf::from(s));
+        }
+    }
+    None
+}
+
+fn pick_dir_dialog(title: &str) -> Option<PathBuf> {
+    if let Ok(out) = Command::new("zenity")
+        .args(["--file-selection", "--directory", "--title", title])
+        .output()
+        && out.status.success()
+    {
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !s.is_empty() {
+            return Some(PathBuf::from(s));
+        }
+    }
+    if let Ok(out) = Command::new("kdialog")
+        .args(["--getexistingdirectory", ".", "--title", title])
         .output()
         && out.status.success()
     {

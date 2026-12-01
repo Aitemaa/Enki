@@ -1,6 +1,6 @@
 //! Declarative slider metadata, value getters/setters, and formatting for Kalab's darkroom UI.
 
-use crate::recipe::{EditRecipe, HslChannel};
+use crate::recipe::{EditRecipe, GradingWheelKind, HslChannel};
 
 /// Visual track styling hint for darkroom sliders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,7 +13,7 @@ pub enum SliderTrackStyle {
     Luminance,
 }
 
-/// Typed identifier for every editable slider in Kalab M1.
+/// Typed identifier for every editable slider in Kalab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SliderId {
     Exposure,
@@ -22,6 +22,10 @@ pub enum SliderId {
     Shadows,
     Whites,
     Blacks,
+    CurveHighlights,
+    CurveLights,
+    CurveDarks,
+    CurveShadows,
     Temp,
     Tint,
     Vibrance,
@@ -29,7 +33,18 @@ pub enum SliderId {
     HslHue(HslChannel),
     HslSat(HslChannel),
     HslLum(HslChannel),
+    GradingLum(GradingWheelKind),
+    GradingBlending,
+    GradingBalance,
     LutIntensity,
+    VignetteAmount,
+    VignetteMidpoint,
+    VignetteRoundness,
+    VignetteFeather,
+    VignetteHighlights,
+    GrainAmount,
+    GrainSize,
+    GrainRoughness,
     Straighten,
 }
 
@@ -56,7 +71,24 @@ impl SliderId {
         Self::Blacks,
     ];
 
+    pub const CURVE_PARAM_SLIDERS: [Self; 4] = [
+        Self::CurveHighlights,
+        Self::CurveLights,
+        Self::CurveDarks,
+        Self::CurveShadows,
+    ];
+
     pub const COLOR_SLIDERS: [Self; 4] = [Self::Temp, Self::Tint, Self::Vibrance, Self::Saturation];
+
+    pub const VIGNETTE_SLIDERS: [Self; 5] = [
+        Self::VignetteAmount,
+        Self::VignetteMidpoint,
+        Self::VignetteRoundness,
+        Self::VignetteFeather,
+        Self::VignetteHighlights,
+    ];
+
+    pub const GRAIN_SLIDERS: [Self; 3] = [Self::GrainAmount, Self::GrainSize, Self::GrainRoughness];
 
     pub const fn hsl_sliders(ch: HslChannel) -> [Self; 3] {
         [Self::HslHue(ch), Self::HslSat(ch), Self::HslLum(ch)]
@@ -117,6 +149,46 @@ impl SliderId {
             Self::Blacks => SliderSpec {
                 id: self,
                 label: "Blacks",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::CurveHighlights => SliderSpec {
+                id: self,
+                label: "Highlights",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::CurveLights => SliderSpec {
+                id: self,
+                label: "Lights",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::CurveDarks => SliderSpec {
+                id: self,
+                label: "Darks",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::CurveShadows => SliderSpec {
+                id: self,
+                label: "Shadows",
                 min: -100.0,
                 max: 100.0,
                 default: 0.0,
@@ -194,12 +266,122 @@ impl SliderId {
                 decimals: 0,
                 style: SliderTrackStyle::Luminance,
             },
+            Self::GradingLum(_) => SliderSpec {
+                id: self,
+                label: "Luminance",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Luminance,
+            },
+            Self::GradingBlending => SliderSpec {
+                id: self,
+                label: "Blending",
+                min: 0.0,
+                max: 100.0,
+                default: 50.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::GradingBalance => SliderSpec {
+                id: self,
+                label: "Balance",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
             Self::LutIntensity => SliderSpec {
                 id: self,
                 label: "Intensity",
                 min: 0.0,
                 max: 200.0,
                 default: 100.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::VignetteAmount => SliderSpec {
+                id: self,
+                label: "Amount",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::VignetteMidpoint => SliderSpec {
+                id: self,
+                label: "Midpoint",
+                min: 0.0,
+                max: 100.0,
+                default: 50.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::VignetteRoundness => SliderSpec {
+                id: self,
+                label: "Roundness",
+                min: -100.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::VignetteFeather => SliderSpec {
+                id: self,
+                label: "Feather",
+                min: 0.0,
+                max: 100.0,
+                default: 50.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::VignetteHighlights => SliderSpec {
+                id: self,
+                label: "Highlights",
+                min: 0.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::GrainAmount => SliderSpec {
+                id: self,
+                label: "Amount",
+                min: 0.0,
+                max: 100.0,
+                default: 0.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::GrainSize => SliderSpec {
+                id: self,
+                label: "Size",
+                min: 0.0,
+                max: 100.0,
+                default: 25.0,
+                step: 1.0,
+                decimals: 0,
+                style: SliderTrackStyle::Neutral,
+            },
+            Self::GrainRoughness => SliderSpec {
+                id: self,
+                label: "Roughness",
+                min: 0.0,
+                max: 100.0,
+                default: 50.0,
                 step: 1.0,
                 decimals: 0,
                 style: SliderTrackStyle::Neutral,
@@ -225,6 +407,10 @@ impl SliderId {
             Self::Shadows => recipe.light.shadows,
             Self::Whites => recipe.light.whites,
             Self::Blacks => recipe.light.blacks,
+            Self::CurveHighlights => recipe.curves.parametric.highlights,
+            Self::CurveLights => recipe.curves.parametric.lights,
+            Self::CurveDarks => recipe.curves.parametric.darks,
+            Self::CurveShadows => recipe.curves.parametric.shadows,
             Self::Temp => recipe.color.temp,
             Self::Tint => recipe.color.tint,
             Self::Vibrance => recipe.color.vibrance,
@@ -232,7 +418,18 @@ impl SliderId {
             Self::HslHue(ch) => recipe.hsl.bands[ch.index()].hue,
             Self::HslSat(ch) => recipe.hsl.bands[ch.index()].saturation,
             Self::HslLum(ch) => recipe.hsl.bands[ch.index()].luminance,
+            Self::GradingLum(k) => recipe.grading.wheel(k).lum,
+            Self::GradingBlending => recipe.grading.blending,
+            Self::GradingBalance => recipe.grading.balance,
             Self::LutIntensity => recipe.lut.intensity,
+            Self::VignetteAmount => recipe.effects.vignette_amount,
+            Self::VignetteMidpoint => recipe.effects.vignette_midpoint,
+            Self::VignetteRoundness => recipe.effects.vignette_roundness,
+            Self::VignetteFeather => recipe.effects.vignette_feather,
+            Self::VignetteHighlights => recipe.effects.vignette_highlights,
+            Self::GrainAmount => recipe.effects.grain_amount,
+            Self::GrainSize => recipe.effects.grain_size,
+            Self::GrainRoughness => recipe.effects.grain_roughness,
             Self::Straighten => recipe.geometry.straighten_deg,
         }
     }
@@ -247,6 +444,10 @@ impl SliderId {
             Self::Shadows => recipe.light.shadows = v,
             Self::Whites => recipe.light.whites = v,
             Self::Blacks => recipe.light.blacks = v,
+            Self::CurveHighlights => recipe.curves.parametric.highlights = v,
+            Self::CurveLights => recipe.curves.parametric.lights = v,
+            Self::CurveDarks => recipe.curves.parametric.darks = v,
+            Self::CurveShadows => recipe.curves.parametric.shadows = v,
             Self::Temp => recipe.color.temp = v,
             Self::Tint => recipe.color.tint = v,
             Self::Vibrance => recipe.color.vibrance = v,
@@ -254,7 +455,18 @@ impl SliderId {
             Self::HslHue(ch) => recipe.hsl.bands[ch.index()].hue = v,
             Self::HslSat(ch) => recipe.hsl.bands[ch.index()].saturation = v,
             Self::HslLum(ch) => recipe.hsl.bands[ch.index()].luminance = v,
+            Self::GradingLum(k) => recipe.grading.wheel_mut(k).lum = v,
+            Self::GradingBlending => recipe.grading.blending = v,
+            Self::GradingBalance => recipe.grading.balance = v,
             Self::LutIntensity => recipe.lut.intensity = v,
+            Self::VignetteAmount => recipe.effects.vignette_amount = v,
+            Self::VignetteMidpoint => recipe.effects.vignette_midpoint = v,
+            Self::VignetteRoundness => recipe.effects.vignette_roundness = v,
+            Self::VignetteFeather => recipe.effects.vignette_feather = v,
+            Self::VignetteHighlights => recipe.effects.vignette_highlights = v,
+            Self::GrainAmount => recipe.effects.grain_amount = v,
+            Self::GrainSize => recipe.effects.grain_size = v,
+            Self::GrainRoughness => recipe.effects.grain_roughness = v,
             Self::Straighten => recipe.geometry.straighten_deg = v,
         }
     }
@@ -284,7 +496,7 @@ impl SliderId {
             _ => {
                 if s.decimals == 0 {
                     let i = value.round() as i32;
-                    if i > 0 {
+                    if s.min < 0.0 && i > 0 {
                         format!("+{i}")
                     } else {
                         format!("{i}")

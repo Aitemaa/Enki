@@ -12,6 +12,8 @@ pub struct ScreenshotArgs {
     pub input: String,
     pub output: PathBuf,
     pub panel: ToolCategory,
+    pub subtab: Option<String>,
+    pub filmstrip: bool,
     pub theme: Option<ThemeMode>,
     pub split_wipe: bool,
     pub builtin_lut: Option<BuiltinLut>,
@@ -35,6 +37,18 @@ pub struct ExportArgs {
 }
 
 #[derive(Debug, Clone)]
+pub struct BatchExportArgs {
+    pub input_dir: PathBuf,
+    pub output_dir: PathBuf,
+    pub preset: Option<String>,
+    pub lut: Option<PathBuf>,
+    pub quality: u8,
+    pub max_long_edge: Option<u32>,
+    pub format: ExportFormat,
+    pub picked_only: bool,
+}
+
+#[derive(Debug, Clone)]
 pub enum Command {
     Version,
     Help,
@@ -42,6 +56,7 @@ pub enum Command {
     BenchPipeline { input: String, lut: Option<PathBuf> },
     Screenshot(ScreenshotArgs),
     Export(ExportArgs),
+    BatchExport(BatchExportArgs),
     Gui { path: Option<PathBuf> },
 }
 
@@ -80,6 +95,8 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                 input,
                 output,
                 panel: ToolCategory::Light,
+                subtab: None,
+                filmstrip: false,
                 theme: None,
                 split_wipe: false,
                 builtin_lut: None,
@@ -94,15 +111,27 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                     "--light" => cfg.theme = Some(ThemeMode::Light),
                     "--dark" => cfg.theme = Some(ThemeMode::Dark),
                     "--split" => cfg.split_wipe = true,
+                    "--filmstrip" => cfg.filmstrip = true,
                     "--panel" => {
                         let p = it.next().unwrap_or_default().to_ascii_lowercase();
-                        cfg.panel = match p.as_str() {
-                            "auto" => ToolCategory::Auto,
-                            "crop" => ToolCategory::Crop,
-                            "color" | "hsl" => ToolCategory::Color,
-                            "lut" => ToolCategory::Lut,
-                            _ => ToolCategory::Light,
-                        };
+                        match p.as_str() {
+                            "auto" => cfg.panel = ToolCategory::Auto,
+                            "crop" => cfg.panel = ToolCategory::Crop,
+                            "curve" | "curves" => {
+                                cfg.panel = ToolCategory::Light;
+                                cfg.subtab = Some("curve".to_string());
+                            }
+                            "color" | "hsl" => cfg.panel = ToolCategory::Color,
+                            "grading" | "grade" => {
+                                cfg.panel = ToolCategory::Color;
+                                cfg.subtab = Some("grading".to_string());
+                            }
+                            "lut" => cfg.panel = ToolCategory::Lut,
+                            "effects" | "fx" => cfg.panel = ToolCategory::Effects,
+                            "presets" | "preset" => cfg.panel = ToolCategory::Presets,
+                            "versions" | "version" => cfg.panel = ToolCategory::Versions,
+                            _ => cfg.panel = ToolCategory::Light,
+                        }
                     }
                     "--lut-builtin" => {
                         let name = it.next().unwrap_or_default().to_ascii_lowercase();
@@ -181,6 +210,52 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
                 quality,
                 max_long_edge,
                 format,
+            }))
+        }
+        "--batch-export" => {
+            let input_dir =
+                PathBuf::from(it.next().ok_or_else(|| {
+                    "--batch-export requires <input-dir> -o <out-dir>".to_string()
+                })?);
+            let mut output_dir = None;
+            let mut preset = None;
+            let mut lut = None;
+            let mut quality = 92u8;
+            let mut max_long_edge = None;
+            let mut format = ExportFormat::Jpeg;
+            let mut picked_only = false;
+
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "-o" | "--output" => output_dir = it.next().map(PathBuf::from),
+                    "--preset" => preset = it.next(),
+                    "--lut" => lut = it.next().map(PathBuf::from),
+                    "--quality" => {
+                        if let Some(q) = it.next().and_then(|s| s.parse::<u8>().ok()) {
+                            quality = q.clamp(50, 100);
+                        }
+                    }
+                    "--long-edge" => {
+                        max_long_edge = it.next().and_then(|s| s.parse::<u32>().ok());
+                    }
+                    "--png" => format = ExportFormat::Png,
+                    "--jpeg" | "--jpg" => format = ExportFormat::Jpeg,
+                    "--picked-only" => picked_only = true,
+                    other => return Err(format!("unknown --batch-export option: {other}")),
+                }
+            }
+
+            let output_dir =
+                output_dir.ok_or_else(|| "--batch-export requires -o <output-dir>".to_string())?;
+            Ok(Command::BatchExport(BatchExportArgs {
+                input_dir,
+                output_dir,
+                preset,
+                lut,
+                quality,
+                max_long_edge,
+                format,
+                picked_only,
             }))
         }
         other if other.starts_with('-') => Err(format!("unknown option: {other} (try --help)")),

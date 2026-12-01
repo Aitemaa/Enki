@@ -295,6 +295,86 @@ pub fn list_sibling_images(path: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Decodes a photo and downscales it to a crisp RGBA8 thumbnail fitting within `max_w × max_h`.
+pub fn decode_thumbnail(
+    path: &Path,
+    max_w: u32,
+    max_h: u32,
+) -> Result<(u32, u32, Vec<u8>), String> {
+    let decoded = decode_image(path)?;
+    let SourcePixels::Rgba8(ref rgba) = decoded.pixels else {
+        return Err("unsupported 16-bit thumbnail source".to_string());
+    };
+    Ok(downsample_rgba8_thumb(
+        rgba,
+        decoded.metadata.width,
+        decoded.metadata.height,
+        max_w.max(8),
+        max_h.max(8),
+    ))
+}
+
+/// Fast aspect-preserving area-averaged RGBA8 thumbnail downscaler.
+pub fn downsample_rgba8_thumb(
+    rgba: &[u8],
+    src_w: u32,
+    src_h: u32,
+    max_w: u32,
+    max_h: u32,
+) -> (u32, u32, Vec<u8>) {
+    if src_w == 0 || src_h == 0 {
+        return (1, 1, vec![0, 0, 0, 255]);
+    }
+    let scale = (max_w as f32 / src_w as f32)
+        .min(max_h as f32 / src_h as f32)
+        .min(1.0);
+    let dst_w = ((src_w as f32 * scale).round() as u32).max(1);
+    let dst_h = ((src_h as f32 * scale).round() as u32).max(1);
+    if dst_w == src_w && dst_h == src_h {
+        return (dst_w, dst_h, rgba.to_vec());
+    }
+    let mut out = vec![0u8; (dst_w as usize) * (dst_h as usize) * 4];
+    let sx_scale = src_w as f32 / dst_w as f32;
+    let sy_scale = src_h as f32 / dst_h as f32;
+
+    for y in 0..(dst_h as usize) {
+        let sy0 = ((y as f32 * sy_scale).floor() as usize).min(src_h as usize - 1);
+        let sy1 = (((y + 1) as f32 * sy_scale).ceil() as usize).clamp(sy0 + 1, src_h as usize);
+        for x in 0..(dst_w as usize) {
+            let sx0 = ((x as f32 * sx_scale).floor() as usize).min(src_w as usize - 1);
+            let sx1 = (((x + 1) as f32 * sx_scale).ceil() as usize).clamp(sx0 + 1, src_w as usize);
+            let mut r = 0u32;
+            let mut g = 0u32;
+            let mut b = 0u32;
+            let mut count = 0u32;
+            // Subsample stride for very large images so filmstrip thumbnails decode quickly.
+            let step_y = ((sy1 - sy0) / 4).max(1);
+            let step_x = ((sx1 - sx0) / 4).max(1);
+            let mut yy = sy0;
+            while yy < sy1 {
+                let row_off = yy * (src_w as usize) * 4;
+                let mut xx = sx0;
+                while xx < sx1 {
+                    let i = row_off + xx * 4;
+                    r += rgba[i] as u32;
+                    g += rgba[i + 1] as u32;
+                    b += rgba[i + 2] as u32;
+                    count += 1;
+                    xx += step_x;
+                }
+                yy += step_y;
+            }
+            let c = count.max(1);
+            let o = (y * (dst_w as usize) + x) * 4;
+            out[o] = (r / c) as u8;
+            out[o + 1] = (g / c) as u8;
+            out[o + 2] = (b / c) as u8;
+            out[o + 3] = 255;
+        }
+    }
+    (dst_w, dst_h, out)
+}
+
 /// Generates a rich photographic golden-hour alpine lake scene for `--screenshot` and `--bench-startup`.
 ///
 /// Includes deep blue zenith sky, warm amber sunset glow, crimson/magenta clouds, emerald pines,

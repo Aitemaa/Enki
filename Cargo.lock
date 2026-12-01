@@ -123,7 +123,7 @@ checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
 
 [[package]]
 name = "kalab-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kalab-codec",
  "kalab-core",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "kalab-codec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image-webp",
  "jpeg-encoder",
@@ -152,18 +152,18 @@ dependencies = [
 
 [[package]]
 name = "kalab-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "kalab-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kalab-core",
 ]
 
 [[package]]
 name = "kalab-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "kalab-codec",
