@@ -1,0 +1,15 @@
+[package]
+name = "enki-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust linear-f32 non-destructive tiled image processing DAG and SIMD kernels for Enki Darkroom."
+
+[dependencies]
+enki-core = { path = "../enki-core" }
+
+[lints]
+workspace = true

@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/kalab-core",
-    "crates/kalab-codec",
-    "crates/kalab-engine",
-    "crates/kalab-ui",
-    "crates/kalab-app",
+    "crates/enki-core",
+    "crates/enki-codec",
+    "crates/enki-engine",
+    "crates/enki-ui",
+    "crates/enki-app",
 ]
 
 [workspace.package]
@@ -59,10 +59,10 @@ codegen-units = 1
 strip = "symbols"
 panic = "abort"
 
-[profile.release.package.kalab-core]
+[profile.release.package.enki-core]
 opt-level = 3
 
-[profile.release.package.kalab-engine]
+[profile.release.package.enki-engine]
 opt-level = 3
 
 [profile.release.package.zune-jpeg]

@@ -1,0 +1,12 @@
+[package]
+name = "enki-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Zero-dependency core domain model, color math, edit recipes, and K·A·R·E·L·I suite theme tokens for Enki Darkroom."
+
+[lints]
+workspace = true

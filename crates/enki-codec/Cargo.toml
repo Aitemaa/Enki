@@ -1,0 +1,22 @@
+[package]
+name = "enki-codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust image decode/encode, EXIF orientation, recipe JSON storage, and .cube LUT I/O for Enki Darkroom."
+
+[dependencies]
+enki-core = { path = "../enki-core" }
+image-webp.workspace = true
+jpeg-encoder.workspace = true
+kamadak-exif.workspace = true
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zune-jpeg.workspace = true
+
+[lints]
+workspace = true
