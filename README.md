@@ -24,7 +24,7 @@
 
 Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)** — **1.8 MiB**, 100% pure Rust, zero C dependencies, zero bloat.
 
-**Enki Darkroom** (*formerly Kalab*) is named after **Enki**, the Sumerian god of craft and creation, and represents the **E** in the **K · A · R · E · L · I** native desktop suite alongside [Klio Pad](https://github.com/Aitemaa/Kadex), [Argus Snap](https://github.com/Aitemaa/Kapix), [Rhea Reel](https://github.com/Aitemaa/Karec), [Lyra Audio](https://github.com/Aitemaa/Kavox), and [Iris Loupe](https://github.com/Aitemaa/Kalux): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
+**Enki Darkroom** (*formerly Kalab*) is named after **Enki**, the Sumerian god of craft and creation, and represents the **E** in the **K · A · R · E · L · I** native desktop suite alongside [Klio Pad](https://github.com/Aitemaa/Klio), [Argus Snap](https://github.com/Aitemaa/Argus), [Rhea Reel](https://github.com/Aitemaa/Rhea), [Lyra Audio](https://github.com/Aitemaa/Lyra), and [Iris Loupe](https://github.com/Aitemaa/Iris): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
 
 ## Screenshots
 
