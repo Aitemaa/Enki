@@ -1,0 +1,19 @@
+[package]
+name = "enki-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shared pure-Rust native darkroom UI renderer (tiny-skia + Archivo) and interactive state for Enki Darkroom."
+
+[dependencies]
+ab_glyph.workspace = true
+enki-codec = { path = "../enki-codec" }
+enki-core = { path = "../enki-core" }
+enki-engine = { path = "../enki-engine" }
+tiny-skia.workspace = true
+
+[lints]
+workspace = true

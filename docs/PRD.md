@@ -1,9 +1,9 @@
-# Kalab: Product Requirements Document
+# Enki Darkroom: Product Requirements Document
 
 | | |
 |---|---|
-| **Product** | Kalab, instant native non-destructive photo editor (Lightroom Mobile depth for desktop) |
-| **Family** | ka-suite: kavox (voice), kadex (notes), kapix (snipping), kalux (photos), karec (replay), **kalab (photo editor)** |
+| **Product** | Enki Darkroom (`enki`, *formerly Kalab*) — instant native non-destructive photo editor (Lightroom Mobile depth for desktop) |
+| **Family** | **K · A · R · E · L · I** suite: **K**lio Pad (notes), **A**rgus Snap (screenshot & OCR), **R**hea Reel (replay recorder), **E**nki Darkroom (photo editor), **L**yra Audio (voice & soundboard), **I**ris Loupe (image viewer) |
 | **Owner** | Ignatius Karel |
 | **Status** | Approved v0.1 |
 | **Date** | 2026-11-27 |
@@ -13,20 +13,20 @@
 
 ## 0. Positioning & Suite Fit
 
-**Kalab** (`Ka`rel + *lab* — photo darkroom & CIELAB perceptual color space) extends the `ka-suite` (`Kavox`, `Kadex`, `Kapix`, `Kalux`, `Karec`) with a dedicated non-destructive photographic darkroom.
+**Enki Darkroom** (named after **Enki**, the Sumerian god of craft and creation — **E** in **K · A · R · E · L · I**) extends the suite (`Klio Pad`, `Argus Snap`, `Rhea Reel`, `Lyra Audio`, `Iris Loupe`) with a dedicated non-destructive photographic darkroom.
 
-### Relationship with Kalux
-- **Kalux** is the zero-wait **image viewer** (Windows Photos replacement): instant open, folder browsing, culling, and fast inspection.
-- **Kalab** is the dedicated **non-destructive photo darkroom**: Lightroom Mobile-grade light, tone curve, HSL color mixer, 3-way color grading, local masks, detail/optics, presets, and high-quality export — without a bloated catalog or subscription.
-- Both work standalone and integrate cleanly via CLI (`kalab <path>`, allowing a future `E` → *"Edit in Kalab"* handoff from Kalux).
+### Relationship with Iris Loupe
+- **Iris Loupe** (`iris`) is the zero-wait **image viewer** (Windows Photos replacement): instant open, folder browsing, culling, and fast inspection.
+- **Enki Darkroom** (`enki`) is the dedicated **non-destructive photo darkroom**: Lightroom Mobile-grade light, tone curve, HSL color mixer, 3-way color grading, local masks, detail/optics, presets, and high-quality export — without a bloated catalog or subscription.
+- Both work standalone and integrate cleanly via CLI (`enki <path>`, allowing a future `E` → *"Edit in Enki"* handoff from Iris Loupe).
 
 ---
 
 ## 1. Summary
 
-**Kalab** replaces Adobe Lightroom Desktop/Classic and heavy GTK/Electron photo editors with an instant, single-binary, 100% pure-Rust desktop darkroom for **Windows 10/11** and **Linux (Wayland / CachyOS + Niri)**. It brings the focused, uncluttered workflow and deep non-destructive editing toolkit of **Lightroom Mobile** (Light, Tone Curves, HSL Color Mixer, 3-Way Color Grading, Effects, Detail, Optics, Selective Masking, Healing, Presets, and Versions) to desktop hardware with 60 FPS slider responsiveness, zero mandatory catalog import, and zero background bloat.
+**Enki Darkroom** replaces Adobe Lightroom Desktop/Classic and heavy GTK/Electron photo editors with an instant, single-binary, 100% pure-Rust desktop darkroom for **Windows 10/11** and **Linux (Wayland / CachyOS + Niri)**. It brings the focused, uncluttered workflow and deep non-destructive editing toolkit of **Lightroom Mobile** (Light, Tone Curves, HSL Color Mixer, 3-Way Color Grading, Effects, Detail, Optics, Selective Masking, Healing, Presets, and Versions) to desktop hardware with 60 FPS slider responsiveness, zero mandatory catalog import, and zero background bloat.
 
-The name comes from **Ka**rel + *lab* (photo darkroom & CIELAB perceptual color space), because it is a quiet, precision darkroom built in the same warm-neutral aesthetic as the rest of the ka-suite.
+The name comes from **Enki**, Sumerian god of craft, artistry, and creation, paired with **Darkroom** — a quiet, precision photographic darkroom built in the same warm-neutral aesthetic as the rest of the **K · A · R · E · L · I** suite. Compact in-app UI surfaces and the CLI use the short label **`Enki`** / **`enki`** so window chrome never feels crowded.
 
 ---
 
@@ -49,14 +49,14 @@ Photographers and everyday creators who love **Lightroom Mobile's** clean, fast,
 2. **60 FPS real-time interaction:** Dragging any tone, color, or curve control updates the canvas within **≤ 16 ms** via a dirty-tracked linear-`f32` preview proxy + multi-threaded SIMD pipeline.
 3. **Instant, zero-catalog workflow:** Open any image or folder directly from the file manager, CLI, or drag-and-drop — no database import wizard. Non-destructive edits are stored transparently without ever mutating original files.
 4. **100% pure Rust, native frontend & backend:** Single portable binary, zero C/C++ build dependencies, zero Electron/WebView2/GTK/Qt/winit/wgpu; native Win32 on Windows and pure-Rust Wayland (`wayrs-client`) on Linux/Niri.
-5. **Consistent ka-suite UX:** Exact Kavox-family warm neutral tokens (`Palette::DARK` / `Palette::LIGHT`), Archivo typography, hairline framing, OS theme following, and `#E8262D` reserved strictly for 1–2 focal accents.
+5. **Consistent K · A · R · E · L · I suite UX:** Shared warm neutral tokens (`Palette::DARK` / `Palette::LIGHT`), Archivo typography, hairline framing, OS theme following, and `#E8262D` reserved strictly for 1–2 focal accents.
 6. **Zero residue:** 0.0% idle CPU (`poll(2)` / Win32 message wait), zero background daemons after close, zero accounts, zero cloud sync, zero telemetry.
 
 ### Non-Goals (v1)
 - **No cloud sync, Adobe ID, or user accounts.** All presets, edit histories, and files remain 100% local.
 - **No mandatory DAM / SQLite media catalog** (folders, filmstrip, star ratings, and pick/reject flags are handled directly on disk/sidecar without database lock-in).
 - **No generative AI / cloud inpainting / AI denoise models** (bloats binary by hundreds of megabytes and breaks the pure-Rust tiny-binary contract; classical algorithmic Spot Heal/Clone and edge-aware wavelet/bilateral Denoise are built in instead).
-- **No layer-based compositing / Photoshop pixel painting / vector text design.** Kalab is a photographic darkroom, not a raster/vector illustration suite.
+- **No layer-based compositing / Photoshop pixel painting / vector text design.** Enki Darkroom is a photographic darkroom, not a raster/vector illustration suite.
 - **No video color grading or printing module in v1.**
 - **No mobile (iOS/Android) or macOS build targets in v1** (architecture stays portable, but shipping targets are Windows 10/11 x64 and Linux Wayland x64).
 
@@ -72,7 +72,7 @@ Holding a full-resolution 24 MP image as uncompressed `f32` RGBA would cost `600
 
 ### Hard Targets & CI Gates
 
-| Metric | Lightroom Desktop (est.) | Darktable (est.) | **Kalab Target (bare-metal)** | **CI Hard Cap** |
+| Metric | Lightroom Desktop (est.) | Darktable (est.) | **Enki Target (bare-metal)** | **CI Hard Cap** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Release binary** | ~2.5–4.0 GB installed | ~200–350 MB installed | **≤ 4.5 MiB** (M1–M2) / **≤ 6.5 MiB** (w/ RAW) | **≤ 8.0 MiB** |
 | **Private RAM (idle / empty)** | 400–800 MB | 180–300 MB | **≤ 24 MB** | — |
@@ -105,7 +105,7 @@ Holding a full-resolution 24 MP image as uncompressed `f32` RGBA would cost `600
 | **Optics** | Remove Chromatic Aberration (lateral R/B radial shift + purple/green defringe), manual Lens Distortion (`-100..+100`) & Lens Vignette correction | M4 (v0.4) |
 | **Masking (Selective)** | Unlimited named masks composed via **Add / Subtract / Intersect** from: **Linear Gradient**, **Radial Gradient**, **Brush** (Size, Feather, Flow, Erase), **Luminance Range**, **Color Range**. Each mask overrides Light, Color, Tone Curve, Effects, and Detail locally. Toggle red overlay (`O`). | M4 (v0.4) |
 | **Healing / Spot** | Non-destructive **Heal** (seamless Poisson/gradient blend) and **Clone** brush/spot stamps with Size, Feather, Opacity, and draggable source patch | M5 (v0.5) |
-| **Presets & LUTs** | Curated built-in starter presets, save/organize custom user presets (`.kalab-preset.json`), live hover preview thumbnails, `.cube` 3D LUT import with Amount slider, Copy/Paste settings across photos (with selective category checkboxes) | M2 (Presets/Copy-Paste) · M3 (`.cube` LUTs) |
+| **Presets & LUTs** | Curated built-in starter presets, save/organize custom user presets (`.enki-preset.json`), live hover preview thumbnails, `.cube` 3D LUT import with Amount slider, Copy/Paste settings across photos (with selective category checkboxes) | M2 (Presets/Copy-Paste) · M3 (`.cube` LUTs) |
 | **Versions & History** | Full non-destructive Undo/Redo stack (`Ctrl+Z` / `Ctrl+Shift+Z`), named **Versions / Snapshots** per photo, Reset Single Slider / Reset Panel / Reset All | M1 (Undo/Redo/Reset) · M2 (Named Versions) |
 | **File & Batch Workflow** | Open single file or folder, collapsible **Filmstrip** with 1–5 star ratings + Pick/Reject flags + edited indicator dot, **Before/After** hold (`\`) & split-screen wipe (`Y`), live **RGB Histogram** with Shadow/Highlight clipping overlay (`J`), high-quality **Export** (JPEG/PNG/WebP/16-bit TIFF, resize long-edge, quality, ICC output sRGB/P3, EXIF preserve/strip, filename template, batch export) | M1 (Single open/export/Before-After/Histogram) · M2 (Filmstrip/Batch export) |
 | **Camera RAW Support** | Pure-Rust RAW decoding (`.dng`, `.cr2`, `.cr3`, `.nef`, `.arw`, `.raf`, `.orf`, `.rw2`) with instant embedded-JPEG preview → async 14/16-bit linear demosaic + camera color matrices | M3 (v0.3) |
@@ -140,17 +140,17 @@ Holding a full-resolution 24 MP image as uncompressed `f32` RGBA would cost `600
 ### 5.3 CLI & Automation Interface
 
 ```bash
-kalab [path...]                                     # Open image(s) or folder
-kalab --version                                     # Print version and build info
-kalab --bench-startup <image>                       # JSON cold-start, decode & RAM timings
-kalab --bench-pipeline <image> [--preset <file>]    # JSON per-stage proxy & full-res ms
-kalab --screenshot <image> <out.png> [--preset <file>] [--panel <name>] [--light]
-                                                    # Deterministic offscreen UI screenshot
-kalab --export <image> -o <out> --recipe <file> [--quality 92] [--long-edge 2048]
-                                                    # Headless CLI batch render
+enki [path...]                                     # Open image(s) or folder
+enki --version                                     # Print version and build info
+enki --bench-startup <image>                       # JSON cold-start, decode & RAM timings
+enki --bench-pipeline <image> [--preset <file>]    # JSON per-stage proxy & full-res ms
+enki --screenshot <image> <out.png> [--preset <file>] [--panel <name>] [--light]
+                                                   # Deterministic offscreen UI screenshot
+enki --export <image> -o <out> --recipe <file> [--quality 92] [--long-edge 2048]
+                                                   # Headless CLI batch render
 ```
 
-On Linux, override auto-detected GTK theme with `KALAB_THEME=dark` or `KALAB_THEME=light`.
+On Linux, override auto-detected GTK theme with `ENKI_THEME=dark` or `ENKI_THEME=light`.
 
 ---
 
@@ -161,29 +161,29 @@ On Linux, override auto-detected GTK theme with `KALAB_THEME=dark` or `KALAB_THE
 Rust Edition `2024`, `rust-version = "1.88"`, `resolver = "3"`.
 
 ```text
-Kalab/
+Enki Darkroom/
 ├── Cargo.toml
 ├── assets/
 │   ├── icon.svg / icon.ico / banner.svg
 │   └── fonts/ (Archivo subset + OFL.txt)
 ├── crates/
-│   ├── kalab-core/       # ZERO external deps: EditRecipe, MaskGraph, History, Palette,
+│   ├── enki-core/        # ZERO external deps: EditRecipe, MaskGraph, History, Palette,
 │   │                     #   Actions, Keybindings, Crop/Geometry math, Color space math
-│   ├── kalab-codec/      # Pure-Rust decode/encode (JPEG, PNG, WebP, TIFF, EXIF, ICC,
+│   ├── enki-codec/       # Pure-Rust decode/encode (JPEG, PNG, WebP, TIFF, EXIF, ICC,
 │   │                     #   and M3 `rawler` camera RAW + embedded preview extraction)
-│   ├── kalab-engine/     # Pure-Rust linear-f32 tiled DAG renderer, SIMD kernels (AVX2/SSE4),
+│   ├── enki-engine/      # Pure-Rust linear-f32 tiled DAG renderer, SIMD kernels (AVX2/SSE4),
 │   │                     #   worker pool, mip proxy cache, histogram, masking, healing, LUTs
-│   ├── kalab-ui/         # Pure-Rust native UI renderer (`tiny-skia` + `ab_glyph`/Archivo),
+│   ├── enki-ui/          # Pure-Rust native UI renderer (`tiny-skia` + `ab_glyph`/Archivo),
 │   │                     #   layout engine, custom darkroom widgets (sliders, tone curve,
 │   │                     #   color wheels, histogram, crop overlay, filmstrip, export modal)
-│   └── kalab-app/        # Thin binary entrypoint, CLI, native OS window & input backends:
+│   └── enki-app/         # Thin binary entrypoint, CLI, native OS window & input backends:
 │                         #   - Windows: Win32 (`windows-sys`) + DWM theme + DPI v2 + dialogs
 │                         #   - Linux:   `wayrs-client` + `wayrs-protocols` + `rustix` (wl_shm,
 │                         #              xdg-decoration ServerSide, fractional scale, poll loop)
 ├── packaging/
-│   ├── windows/kalab.iss
-│   ├── linux/ (kalab.desktop, install.sh)
-│   ├── niri/kalab.kdl
+│   ├── windows/enki.iss
+│   ├── linux/ (enki.desktop, install.sh)
+│   ├── niri/enki.kdl
 │   └── arch/PKGBUILD
 └── docs/
     ├── PRD.md
@@ -199,7 +199,7 @@ Kalab/
   - Serialization: `serde` + `serde_json` (for edit recipes, presets, config, benchmark JSON).
   - Parallelism & SIMD: `std::thread` scoped tile worker pool (zero Rayon bloat if unnecessary, or lightweight `rayon-core`), `std::arch::x86_64` runtime-detected AVX2/FMA/SSE4.1 hot loops with portable scalar fallback.
   - Platform OS bindings: `windows-sys` / `windows` (Win32) and `wayrs-client` + `wayrs-protocols` + `rustix` (Linux Wayland).
-- **Linux dynamic library gate:** `ldd target/release/kalab` must link **only** `libc`/`libm`/`libgcc_s` — zero `libwayland`, `libX11`, `libgtk`, `libQt`, or `libfontconfig`.
+- **Linux dynamic library gate:** `ldd target/release/enki` must link **only** `libc`/`libm`/`libgcc_s` — zero `libwayland`, `libX11`, `libgtk`, `libQt`, or `libfontconfig`.
 
 ### 6.3 Color Science & Dirty-Tracked Render DAG
 
@@ -251,9 +251,9 @@ All image math runs in **scene-referred linear `f32` working space** (Linear Rec
 ### 6.4 Non-Destructive Storage & Sidecars
 - **Original images are NEVER overwritten.**
 - Default edit recipes are stored in a clean per-user edit store keyed by `(blake3/xxhash64 prefix + filesize)` so photo directories stay uncluttered:
-  - Windows: `%APPDATA%\kalab\edits\` and `%APPDATA%\kalab\presets\`
-  - Linux: `$XDG_DATA_HOME/kalab/edits/` and `$XDG_CONFIG_HOME/kalab/config.toml`
-- **Optional Sidecar Mode:** Users can enable `<photo>.kalab.json` sidecars alongside photos (for portable folders/NAS sync) and export/import basic Lightroom `.xmp` develop tags (M5).
+  - Windows: `%APPDATA%\enki\edits\` and `%APPDATA%\enki\presets\`
+  - Linux: `$XDG_DATA_HOME/enki/edits/` and `$XDG_CONFIG_HOME/enki/config.toml`
+- **Optional Sidecar Mode:** Users can enable `<photo>.enki.json` sidecars alongside photos (for portable folders/NAS sync) and export/import basic Lightroom `.xmp` develop tags (M5).
 
 ### 6.5 Safety & Release Profile
 - `// SAFETY:` comment mandatory on every `unsafe` block (restricted to Win32 FFI, Wayland `mmap`, and SIMD intrinsics).
@@ -267,7 +267,7 @@ All image math runs in **scene-referred linear `f32` working space** (Linear Rec
   strip = "symbols"
   panic = "abort"
 
-  [profile.release.package.kalab-engine]
+  [profile.release.package.enki-engine]
   opt-level = 3   # Full auto-vectorization & SIMD throughput for image math
   ```
 
@@ -275,8 +275,8 @@ All image math runs in **scene-referred linear `f32` working space** (Linear Rec
 
 ## 7. Design & UX Specification
 
-### 7.1 Visual Design System (Exact ka-suite Tokens)
-Uses the Kavox-family `Palette::DARK` and `Palette::LIGHT` tokens verbatim (`#141414` bg / `#1B1B1B` panel / `#222222` surface / `#2B2B2B` line / `#F2F1EE` text / `#E8262D` brand red in dark; `#EFEEE9` bg / `#F8F7F4` panel / `#E4E3DE` surface / `#191919` text / `#E8262D` brand red in light), following the OS theme automatically (`AppsUseLightTheme` + `WM_SETTINGCHANGE` on Windows; `KALAB_THEME` → GTK `settings.ini` → dark default on Linux).
+### 7.1 Visual Design System (Exact K · A · R · E · L · I Suite Tokens)
+Uses the shared `Palette::DARK` and `Palette::LIGHT` tokens verbatim (`#141414` bg / `#1B1B1B` panel / `#222222` surface / `#2B2B2B` line / `#F2F1EE` text / `#E8262D` brand red in dark; `#EFEEE9` bg / `#F8F7F4` panel / `#E4E3DE` surface / `#191919` text / `#E8262D` brand red in light), following the OS theme automatically (`AppsUseLightTheme` + `WM_SETTINGCHANGE` on Windows; `ENKI_THEME` → GTK `settings.ini` → dark default on Linux).
 
 - **Canvas backdrop option:** Defaults to `bg` (`#141414` dark / `#EFEEE9` light), with a quick canvas-mat cycle (`Theme` / `18% Neutral Gray #2E2E2E` / `Black #0A0A0A`) for critical color grading in light mode.
 - **Typography:** Embedded subset **Archivo** (`Archivo-Regular`, `Archivo-Medium`, `ArchivoSemiExpanded-SemiBold`, SIL OFL 1.1) for UI chrome + crisp tabular monospace numbers for slider readouts, EV stops, pixel dimensions, and EXIF metadata.
@@ -287,7 +287,7 @@ Uses the Kavox-family `Palette::DARK` and `Palette::LIGHT` tokens verbatim (`#14
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ [Kalab]  IMG_4821.CR3 · 6000×4000 · 35mm f/1.8   [Fit ▾] [\] [Y] [↶][↷] [Export] │ 38px panel
+│ [Enki]   IMG_4821.CR3 · 6000×4000 · 35mm f/1.8   [Fit ▾] [\] [Y] [↶][↷] [Export] │ 38px panel
 ├────────────────────────────────────────────────────────┬────────────────┬────┤
 │                                                        │ [ RGB Histog ] │ Au │
 │                                                        │ ────────────── │ Cr │
@@ -314,22 +314,22 @@ Uses the Kavox-family `Palette::DARK` and `Palette::LIGHT` tokens verbatim (`#14
 - **Interactive Canvas Tools:** Zoom-to-cursor scroll, Spacebar pan, on-canvas crop corner/edge handles + live rotation protractor dial, live brush cursor circle (`[` / `]` resize, `Shift+[` / `Shift+]` feather).
 
 ### 7.4 Brand Assets (`assets/icon.svg`, `assets/icon.ico`, `assets/banner.svg`)
-- **Tile & Split `K`:** Exact ka-suite `1024×1024` `#222222` rounded tile (`rx="216"`) + white split `K`.
-- **`#4A4A4A` domain motif:** A subtle diagonal S-tone-curve arc crossing a minimal circular darkroom frame ring behind the `K`.
-- **`#E8262D` focal mark at `(425.4, 512.0)`:** A crisp rounded diamond control node (tone-curve handle / slider pip) nestled cleanly inside the split `K`.
-- **`assets/banner.svg` (`1280×320`):** Standard ka-suite `#141414` rounded card, `165×165` icon tile + grain-filtered geometric uppercase `KALAB` wordmark with matching red diamond inside the wordmark `K`.
+- **Tile & Split `E`:** Suite-standard `1024×1024` `#222222` rounded tile (`rx="216"`) + bold geometric split white `E` (clean vertical spine, top/bottom bars, shortened split middle bar).
+- **`#4A4A4A` domain motif:** A subtle diagonal S-tone-curve arc passing through the center node behind the `E`.
+- **`#E8262D` focal mark at `(448.0, 512.0)`:** A crisp rounded diamond tone-curve control node nestled cleanly as the center node of the `E`.
+- **`assets/banner.svg` (`1280×320`):** Suite-standard `#141414` rounded card (`rx="24"`), `165×165` Enki icon tile + grain-filtered geometric uppercase `ENKI` wordmark with matching red diamond inside the `E` + clean tracked editorial `DARKROOM` subtitle.
 
 ---
 
 ## 8. Packaging, Installers & Distribution
 
 - **Windows 10/11 (x64):**
-  - Inno Setup 6 per-user installer (`kalab-<ver>-windows-x64-setup.exe`) installing to `%LOCALAPPDATA%\Programs\Kalab` with no UAC prompt, Start Menu shortcut, optional Desktop shortcut, `"Open with Kalab"` for `.jpg`/`.jpeg`/`.png`/`.webp`/`.tif`/`.tiff`/`.dng`/`.cr2`/`.cr3`/`.nef`/`.arw`/`.raf`, clean uninstaller that preserves `%APPDATA%\kalab`.
-  - Standalone portable `kalab.exe` + `.zip` + `SHA256SUMS-windows.txt`.
+  - Inno Setup 6 per-user installer (`enki-<ver>-windows-x64-setup.exe`, `AppName=Enki Darkroom`) installing to `%LOCALAPPDATA%\Programs\Enki Darkroom` with no UAC prompt, Start Menu shortcut, optional Desktop shortcut, `"Open with Enki Darkroom"` for `.jpg`/`.jpeg`/`.png`/`.webp`/`.tif`/`.tiff`/`.dng`/`.cr2`/`.cr3`/`.nef`/`.arw`/`.raf`, clean uninstaller that preserves `%APPDATA%\enki`.
+  - Standalone portable `enki.exe` + `.zip` + `SHA256SUMS-windows.txt`.
 - **Linux (Wayland / CachyOS / Arch / Niri):**
-  - `packaging/linux/kalab.desktop` (`StartupWMClass=kalab`, `MimeType=image/jpeg;image/png;image/webp;image/tiff;image/x-adobe-dng;...`).
-  - `packaging/linux/install.sh` (installs `~/.local/bin/kalab`, `.desktop`, scalable SVG icon, refreshes desktop/icon caches).
-  - `packaging/niri/kalab.kdl` (window rule matching `app-id=r#"^kalab$"#`, clean tiling/maximize defaults).
+  - `packaging/linux/enki.desktop` (`Name=Enki Darkroom`, `StartupWMClass=enki`, `MimeType=image/jpeg;image/png;image/webp;image/tiff;image/x-adobe-dng;...`).
+  - `packaging/linux/install.sh` (installs `~/.local/bin/enki`, `.desktop`, scalable SVG icon, refreshes desktop/icon caches).
+  - `packaging/niri/enki.kdl` (window rule matching `app-id=r#"^enki$"#`, clean tiling/maximize defaults).
   - `packaging/arch/PKGBUILD` for native Arch/CachyOS `makepkg -si`.
 - **CI & Releases (`.github/workflows/ci.yml` & `release.yml`):**
   - Dual `windows-latest` + `ubuntu-latest` CI enforcing `rustfmt`, `clippy -D warnings`, `cargo test --workspace`, pure-Rust `cargo tree` gate, Linux `ldd` zero-GUI-lib gate, binary size cap, `--bench-startup`, `--bench-pipeline`, and `--screenshot` smoke checks.
@@ -339,7 +339,7 @@ Uses the Kavox-family `Palette::DARK` and `Palette::LIGHT` tokens verbatim (`#14
 
 ## 9. Verification Plan & Quality Gates
 
-1. **Color & Math Accuracy Tests (`kalab-engine`):** Golden reference tests verifying exposure EV linearity (`+1.0 EV` doubles linear luminance), white balance gray-card neutrality, monotone curve non-overshoot, Oklab round-trip error `< 1e-5`, and proxy-vs-full-res PSNR consistency (`> 45 dB`).
+1. **Color & Math Accuracy Tests (`enki-engine`):** Golden reference tests verifying exposure EV linearity (`+1.0 EV` doubles linear luminance), white balance gray-card neutrality, monotone curve non-overshoot, Oklab round-trip error `< 1e-5`, and proxy-vs-full-res PSNR consistency (`> 45 dB`).
 2. **Performance Regression Benchmarks:** `--bench-startup` and `--bench-pipeline` JSON outputs run in CI and tracked against §4 budgets on real Windows 11 + CachyOS/Niri hardware.
 3. **Deterministic Visual Testing:** `--screenshot` renders dark & light themes across core panels (`light`, `color-mixer`, `tone-curve`, `masking`) into `docs/screenshots/` and is visually verified before every release.
 4. **Pure-Rust & Footprint Audit:** Automated CI gates block any C toolchain or forbidden GUI crate and enforce the `8 MiB` hard cap and `0` Linux GUI `.so` dependencies.

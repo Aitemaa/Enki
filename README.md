@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Kalab: Instant native pure-Rust photo editor" width="100%">
+  <img src="assets/banner.svg" alt="Enki Darkroom: Instant native pure-Rust photo editor" width="100%">
 </p>
 
 <p align="center">
@@ -24,17 +24,17 @@
 
 Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)** — **1.8 MiB**, 100% pure Rust, zero C dependencies, zero bloat.
 
-Kalab = **Ka**rel + **lab** (photo darkroom & CIELAB perceptual color space). Same family as [Kavox](https://github.com/Aitemaa/Kavox), [Kadex](https://github.com/Aitemaa/Kadex), [Kapix](https://github.com/Aitemaa/Kapix), [Kalux](https://github.com/Aitemaa/Kalux), and [Karec](https://github.com/Aitemaa/Karec): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
+**Enki Darkroom** (*formerly Kalab*) is named after **Enki**, the Sumerian god of craft and creation, and represents the **E** in the **K · A · R · E · L · I** native desktop suite alongside [Klio Pad](https://github.com/Aitemaa/Kadex), [Argus Snap](https://github.com/Aitemaa/Kapix), [Rhea Reel](https://github.com/Aitemaa/Karec), [Lyra Audio](https://github.com/Aitemaa/Kavox), and [Iris Loupe](https://github.com/Aitemaa/Kalux): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/darkroom-dark.png" alt="Kalab Darkroom — Dark theme with Light panel, live RGB histogram, and interactive Before/After split wipe" width="100%">
+  <img src="docs/screenshots/darkroom-dark.png" alt="Enki Darkroom — Dark theme with Light panel, live RGB histogram, and interactive Before/After split wipe" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/color-hsl-light.png" alt="Kalab Color & 8-Band OkLCh HSL Mixer — Light theme" width="49%">
-  <img src="docs/screenshots/lut-dark.png" alt="Kalab 3D LUT Profiles — Dark theme with Pre/Post placement and .cube export" width="49%">
+  <img src="docs/screenshots/color-hsl-light.png" alt="Enki Darkroom Color & 8-Band OkLCh HSL Mixer — Light theme" width="49%">
+  <img src="docs/screenshots/lut-dark.png" alt="Enki Darkroom 3D LUT Profiles — Dark theme with Pre/Post placement and .cube export" width="49%">
 </p>
 
 ## Features
@@ -46,7 +46,7 @@ Implemented in **v0.1.0 (M1 — Core Darkroom MVP + HSL & 3D LUTs)**:
 - **Color & 8-Band OkLCh HSL Mixer:** Luminance-preserving White Balance (Temp / Tint), skin-protected Oklab Vibrance, Saturation, per-band **Hue / Saturation / Luminance** across 8 perceptual bands (Red, Orange, Yellow, Green, Aqua, Blue, Purple, Magenta), and one-click **B&W Mix**.
 - **`.cube` 3D LUT Profiles:** Pure-Rust `.cube` parser (17³ / 33³ / 65³) with tetrahedral interpolation, **Profile (Pre)** vs **Look (Post)** placement, `0..200%` Intensity, 4 built-in film profiles (*Kodak Warm*, *Fuji Cool*, *Matte Cinema*, *Noir Mono*), and **Export Edits as 33³ `.cube` LUT**.
 - **Non-Destructive Geometry:** 90° rotate, horizontal/vertical flip, auto-scaled straighten (`-45°..+45°`), aspect-ratio presets (`Original`, `1:1`, `4:3`, `3:2`, `16:9`, `4:5`, `9:16`), and rule-of-thirds overlay.
-- **Darkroom Inspection:** Live 256-bin RGB histogram, shadow/highlight clipping overlay (`J`), instant Before/After toggle (`\`), draggable Split Wipe (`Y`), cursor-anchored zoom (`Fit`, `100%`, `200%`), drag-coalescing Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and non-destructive per-user recipe persistence (`$XDG_DATA_HOME/kalab/edits` / `%APPDATA%\kalab\edits`).
+- **Darkroom Inspection:** Live 256-bin RGB histogram, shadow/highlight clipping overlay (`J`), instant Before/After toggle (`\`), draggable Split Wipe (`Y`), cursor-anchored zoom (`Fit`, `100%`, `200%`), drag-coalescing Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and non-destructive per-user recipe persistence (`$XDG_DATA_HOME/enki/edits` / `%APPDATA%\enki\edits`).
 - **100% Pure-Rust Native Shells:**
   - **Linux (CachyOS / Niri):** Pure-Rust `wayrs-client` + `wayrs-protocols` + `rustix` over `$WAYLAND_DISPLAY`, double-buffered `wl_shm` (`memfd`), `xdg-decoration` `ServerSide`, `wp_fractional_scale_v1` + `wp_viewporter`, `wp_cursor_shape_v1`, `poll(2)` 0.0% idle loop, zero GUI `.so` dependencies (`ldd` links only `libc`, `libm`, `libgcc_s`).
   - **Windows 10/11:** Pure-Rust `windows-sys` Win32 shell, Per-Monitor DPI v2, DWM dark/light caption/border/text styling, `WM_SETTINGCHANGE` live theme sync, `SetDIBitsToDevice`, native Open/Save dialogs, and `WM_DROPFILES`.
@@ -57,7 +57,7 @@ Full specification: [docs/PRD.md](docs/PRD.md) · Upcoming milestones (Tone Curv
 
 Measured on Linux x86_64 (Intel Core i7-1270P, release build `v0.1.0`, real 6 MP `3000×2000` JPEG):
 
-| Metric | **Kalab v0.1.0** | Target / Cap |
+| Metric | **Enki Darkroom v0.1.0** | Target / Cap |
 | :--- | :--- | :--- |
 | **Stripped binary (Linux x64)** | **1.81 MiB** (`1,898,160 bytes`) | ≤ 4.5 MiB target / ≤ 8.0 MiB CI cap |
 | **GUI shared libraries (`ldd`)** | **0** (`libc`, `libm`, `libgcc_s` only) | 0 (`libwayland`/`libX11`/`libgtk`/`libQt`) |
@@ -90,14 +90,14 @@ Measured on Linux x86_64 (Intel Core i7-1270P, release build `v0.1.0`, real 6 MP
 ## CLI
 
 ```bash
-kalab [PATH]                                  # Open image or folder in native GUI
-kalab --version                               # Print version
-kalab --bench-startup <image|demo>            # JSON decode, proxy, first-preview & RSS timings
-kalab --bench-pipeline <image|demo> [--lut f] # JSON Stage 5 + HSL + 3D LUT + export + LUT bake timings
-kalab --screenshot <image|demo> <out.png>     # Offscreen deterministic UI render
+enki [PATH]                                  # Open image or folder in native GUI
+enki --version                               # Print version
+enki --bench-startup <image|demo>            # JSON decode, proxy, first-preview & RSS timings
+enki --bench-pipeline <image|demo> [--lut f] # JSON Stage 5 + HSL + 3D LUT + export + LUT bake timings
+enki --screenshot <image|demo> <out.png>     # Offscreen deterministic UI render
       [--panel light|color|lut|crop|auto] [--light] [--split]
       [--preset editorial|cinematic] [--lut-builtin warm|cool|matte|noir]
-kalab --export <image|demo> -o <out>          # Headless batch/CLI export
+enki --export <image|demo> -o <out>          # Headless batch/CLI export
       [--recipe f.json] [--lut f.cube] [--lut-intensity 100] [--quality 92]
 ```
 
@@ -105,11 +105,11 @@ kalab --export <image|demo> -o <out>          # Headless batch/CLI export
 
 | Crate | Role |
 | :--- | :--- |
-| [`crates/kalab-core`](crates/kalab-core) | Zero-dependency domain model (`EditRecipe`, `Lut3D` `.cube` parser/tetrahedral sampler/writer, `Palette::DARK`/`LIGHT`, linear sRGB / Oklab / OkLCh math, `UndoStack`, `Viewport`, storage policy) |
-| [`crates/kalab-codec`](crates/kalab-codec) | Pure-Rust decode/encode (`zune-jpeg`, `png`, `image-webp`, `jpeg-encoder`, `kamadak-exif`), recipe JSON & `.cube` I/O |
-| [`crates/kalab-engine`](crates/kalab-engine) | Parallel scene-referred linear-`f32` pipeline (Light, Color, 8-band HSL, 3D LUT, Geometry, Histogram, Clipping, Export, 33³ `.cube` bake) |
-| [`crates/kalab-ui`](crates/kalab-ui) | Shared pure-Rust darkroom layout, `tiny-skia` vector widgets, `ab_glyph` Archivo text renderer, pointer/keyboard controller |
-| [`crates/kalab-app`](crates/kalab-app) | Native Windows (Win32) & Linux (Wayland/Niri) window shells and CLI |
+| [`crates/enki-core`](crates/enki-core) | Zero-dependency domain model (`EditRecipe`, `Lut3D` `.cube` parser/tetrahedral sampler/writer, `Palette::DARK`/`LIGHT`, linear sRGB / Oklab / OkLCh math, `UndoStack`, `Viewport`, storage policy) |
+| [`crates/enki-codec`](crates/enki-codec) | Pure-Rust decode/encode (`zune-jpeg`, `png`, `image-webp`, `jpeg-encoder`, `kamadak-exif`), recipe JSON & `.cube` I/O |
+| [`crates/enki-engine`](crates/enki-engine) | Parallel scene-referred linear-`f32` pipeline (Light, Color, 8-band HSL, 3D LUT, Geometry, Histogram, Clipping, Export, 33³ `.cube` bake) |
+| [`crates/enki-ui`](crates/enki-ui) | Shared pure-Rust darkroom layout, `tiny-skia` vector widgets, `ab_glyph` Archivo text renderer, pointer/keyboard controller |
+| [`crates/enki-app`](crates/enki-app) | Native Windows (Win32) & Linux (Wayland/Niri) window shells and CLI |
 
 ## Building
 
@@ -117,8 +117,8 @@ Requires Rust 1.88+ (edition 2024). Zero external C/system dev headers required.
 
 ```bash
 cargo test --workspace
-cargo build --release -p kalab-app   # → target/release/kalab(.exe)
-./target/release/kalab --version
+cargo build --release -p enki-app   # → target/release/enki(.exe)
+./target/release/enki --version
 ```
 
 ## Credits & License
