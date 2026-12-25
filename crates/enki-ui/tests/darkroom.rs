@@ -139,7 +139,12 @@ impl App {
     fn double_click(&mut self, target: HitTarget) {
         self.click(target);
         let a = self.area(target);
-        self.click_at(a.cx(), a.cy());
+        self.move_to(a.cx(), a.cy());
+        if let Some((at, _)) = &mut self.st.last_click {
+            *at = Instant::now();
+        }
+        self.st.on_pointer_down(MouseButton::Left);
+        self.release();
     }
 
     fn drag(&mut self, from: [f32; 2], to: [f32; 2]) {

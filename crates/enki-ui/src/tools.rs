@@ -577,7 +577,7 @@ impl DarkroomState {
                 start,
                 rect,
             } => {
-                let ratio = self.aspect_locked.then(|| rect.w / rect.h);
+                let ratio = self.aspect_locked.then_some(rect.w / rect.h);
                 self.recipe.geometry.crop = rect.dragged(*handle, sub(uv, *start), ratio);
                 self.mark_free_crop(*handle);
                 return true;
