@@ -2,8 +2,11 @@
 
 pub mod actions;
 pub mod color;
+pub mod curve;
 pub mod history;
+pub mod local;
 pub mod lut;
+pub mod preset;
 pub mod recipe;
 pub mod slider;
 pub mod storage;

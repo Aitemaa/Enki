@@ -1,10 +1,18 @@
 //! Shared pure-Rust darkroom UI layout, state, input controller, and `tiny-skia` renderer.
 
+mod canvas;
+mod chrome;
 pub mod icons;
 pub mod input;
+pub mod jobs;
+pub mod library;
+pub mod paint;
+mod panels;
 pub mod render;
 pub mod state;
 pub mod text;
+pub mod tools;
+mod widgets;
 
 /// Right-hand vertical tool rail categories matching the Enki Darkroom PRD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -64,6 +72,8 @@ pub const TOP_BAR_HEIGHT: u32 = 38;
 pub const INSPECTOR_WIDTH: u32 = 312;
 pub const TOOL_RAIL_WIDTH: u32 = 44;
 pub const FILMSTRIP_HEIGHT: u32 = 76;
+/// Horizontal distance between filmstrip photos.
+pub const FILM_ITEM_W: f32 = 118.0;
 
 /// Solves the responsive desktop workspace layout for a window of `(width, height)`.
 pub fn solve_layout(

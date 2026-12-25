@@ -9,7 +9,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
   SIZE_HARD_CAP: 8388608   # 8 MiB hard cap
-  SIZE_WARN: 4718592       # 4.5 MiB target
+  SIZE_WARN: 6815744       # 6.5 MiB target with camera RAW
 
 jobs:
   windows:
@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           tree=$(cargo tree --workspace -e normal,build --prefix none --format '{p}')
-          bad=$(echo "$tree" | grep -E '^(cc|cmake|pkg-config|webview2|wry|tauri|winit|wgpu|libraw-sys|lcms2-sys) ' || true)
+          bad=$(echo "$tree" | grep -E '^(cc|cmake|pkg-config|wayland-sys|webview2|wry|tauri|winit|wgpu|gtk|qt|libraw-sys|lcms2-sys) ' || true)
           if [ -n "$bad" ]; then
             echo "::error::Forbidden dependencies: $bad"
             exit 1
@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
           if [ "$size" -gt "$SIZE_WARN" ]; then
-            echo "::warning::enki.exe above 4.5 MiB target"
+            echo "::warning::enki.exe above 6.5 MiB target"
           fi
       - name: CLI & offscreen smoke test
         shell: bash
@@ -54,7 +54,9 @@ jobs:
           ./target/release/enki.exe --bench-startup demo
           ./target/release/enki.exe --bench-pipeline demo
           ./target/release/enki.exe --screenshot demo target/ci-dark.png --panel light --preset editorial --split
-          test -s target/ci-dark.png
+          ./target/release/enki.exe --screenshot demo target/ci-mask.png --panel masking --preset masking-demo
+          ./target/release/enki.exe --export demo -o target/ci.tif --16bit --preset editorial
+          test -s target/ci-dark.png && test -s target/ci-mask.png && test -s target/ci.tif
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,7 +79,7 @@ jobs:
       - name: Pure-Rust dependency check
         run: |
           tree=$(cargo tree --workspace -e normal,build --prefix none --format '{p}')
-          bad=$(echo "$tree" | grep -E '^(cc|cmake|pkg-config|wayland-sys|webview2|wry|tauri|winit|wgpu|libraw-sys|lcms2-sys) ' || true)
+          bad=$(echo "$tree" | grep -E '^(cc|cmake|pkg-config|wayland-sys|webview2|wry|tauri|winit|wgpu|gtk|qt|libraw-sys|lcms2-sys) ' || true)
           if [ -n "$bad" ]; then
             echo "::error::Forbidden dependencies: $bad"
             exit 1
@@ -93,7 +95,7 @@ jobs:
             exit 1
           fi
           if [ "$size" -gt "$SIZE_WARN" ]; then
-            echo "::warning::enki above 4.5 MiB target"
+            echo "::warning::enki above 6.5 MiB target"
           fi
           libs=$(ldd target/release/enki)
           echo "$libs"
@@ -110,6 +112,9 @@ jobs:
           ./target/release/enki --screenshot demo target/ci-light.png --panel color --preset editorial --light
           test -s target/ci-dark.png
           test -s target/ci-light.png
+          ./target/release/enki --screenshot demo target/ci-mask.png --panel masking --preset masking-demo
+          ./target/release/enki --export demo -o target/ci.tif --16bit --preset editorial
+          test -s target/ci-mask.png && test -s target/ci.tif
       - uses: actions/upload-artifact@v4
         if: always()
         with:

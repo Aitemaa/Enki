@@ -5,7 +5,7 @@
 | **Product** | Enki Darkroom (`enki`, *formerly Kalab*) — instant native non-destructive photo editor (Lightroom Mobile depth for desktop) |
 | **Family** | **K · A · R · E · L · I** suite: **K**lio Pad (notes), **A**rgus Snap (screenshot & OCR), **R**hea Reel (replay recorder), **E**nki Darkroom (photo editor), **L**yra Audio (voice & soundboard), **I**ris Loupe (image viewer) |
 | **Owner** | Ignatius Karel |
-| **Status** | Approved v0.1 |
+| **Status** | v1.0.0 implemented. Windows hardware sign-off and the tagged release are open |
 | **Date** | 2026-11-27 |
 | **Language** | 100% Rust (native frontend & backend) |
 
@@ -158,7 +158,7 @@ On Linux, override auto-detected GTK theme with `ENKI_THEME=dark` or `ENKI_THEME
 
 ### 6.1 Workspace Layout
 
-Rust Edition `2024`, `rust-version = "1.88"`, `resolver = "3"`.
+Rust Edition `2024`, `rust-version = "1.89"`, `resolver = "3"`.
 
 ```text
 Enki Darkroom/
@@ -258,17 +258,18 @@ All image math runs in **scene-referred linear `f32` working space** (Linear Rec
 ### 6.5 Safety & Release Profile
 - `// SAFETY:` comment mandatory on every `unsafe` block (restricted to Win32 FFI, Wayland `mmap`, and SIMD intrinsics).
 - Zero `.unwrap()` / `.expect()` on file I/O, image decoding, recipe parsing, or user input — corrupted or unsupported files display an in-window error card.
-- Root `Cargo.toml` release profile:
+- Panics unwind instead of aborting, so a damaged file that trips a decoder shows an error card and never closes the app.
+- Root `Cargo.toml` release profile (`opt-level = 3` also covers `enki-core`, `jpeg-encoder`, `tiny-skia`, and `zune-jpeg`):
   ```toml
   [profile.release]
   opt-level = "z"
   lto = "fat"
   codegen-units = 1
   strip = "symbols"
-  panic = "abort"
 
+  # Full speed for the image math, JPEG, and drawing crates
   [profile.release.package.enki-engine]
-  opt-level = 3   # Full auto-vectorization & SIMD throughput for image math
+  opt-level = 3
   ```
 
 ---

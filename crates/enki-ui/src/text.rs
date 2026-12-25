@@ -24,6 +24,8 @@ struct GlyphKey {
     weight: FontWeight,
     size_tenths: u16,
     ch: char,
+    /// Horizontal subpixel offset in quarter pixels.
+    phase: u8,
 }
 
 struct RasterGlyph {
@@ -114,14 +116,17 @@ impl TextRenderer {
             }
             prev = Some(gid);
 
+            let quarters = (cursor_x * 4.0).round() as i32;
+            let phase = quarters.rem_euclid(4) as u8;
             let key = GlyphKey {
                 weight,
                 size_tenths,
                 ch,
+                phase,
             };
             let glyph = self.cache.entry(key).or_insert_with(|| {
-                let g =
-                    gid.with_scale_and_position(PxScale::from(size_px), ab_glyph::point(0.0, 0.0));
+                let shift = ab_glyph::point(phase as f32 * 0.25, 0.0);
+                let g = gid.with_scale_and_position(PxScale::from(size_px), shift);
                 let adv = scaled.h_advance(gid);
                 if let Some(outlined) = font_ref.outline_glyph(g) {
                     let bounds = outlined.px_bounds();
@@ -156,7 +161,7 @@ impl TextRenderer {
             });
 
             if glyph.width > 0 && glyph.height > 0 {
-                let gx0 = cursor_x.round() as i32 + glyph.offset_x;
+                let gx0 = quarters.div_euclid(4) + glyph.offset_x;
                 let gy0 = baseline_y.round() as i32 + glyph.offset_y;
                 blend_glyph(data, pw, ph, gx0, gy0, glyph, color);
             }

@@ -1,4 +1,4 @@
-//! Enki Darkroom — instant native pure-Rust non-destructive photo editor (K·A·R·E·L·I suite).
+//! Enki Darkroom: instant native pure-Rust non-destructive photo editor (K·A·R·E·L·I suite).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod args;
@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use enki_core::{APP_ID, APP_NAME, APP_VERSION};
 
-use crate::args::{Command, parse_args};
+use crate::args::{Command, PANELS, parse_args};
 
 #[cfg(windows)]
 fn attach_parent_console() {
@@ -25,18 +25,30 @@ fn attach_parent_console() {
 
 fn print_help() {
     println!(
-        "{APP_NAME} {APP_VERSION} — Instant native pure-Rust photo editor (K·A·R·E·L·I suite)\n\
-         \n\
-         Usage:\n\
-         \x20 {APP_ID} [PATH]                                  Open image or folder in GUI\n\
-         \x20 {APP_ID} --version                               Print version\n\
-         \x20 {APP_ID} --bench-startup <image|demo>            JSON startup & RAM timings\n\
-         \x20 {APP_ID} --bench-pipeline <image|demo> [--lut f] JSON DAG & export timings\n\
-         \x20 {APP_ID} --screenshot <image|demo> <out.png>     Offscreen UI render\n\
-         \x20         [--panel light|color|lut|crop|auto] [--light] [--split]\n\
-         \x20         [--preset editorial|cinematic] [--lut-builtin warm|cool|matte|noir]\n\
-         \x20 {APP_ID} --export <image> -o <out>               Headless export\n\
-         \x20         [--recipe f.json] [--lut f.cube] [--lut-intensity 100] [--quality 92]"
+        "{APP_NAME} {APP_VERSION}: instant native photo editor
+
+Usage:
+  {APP_ID} [PATH...]                        Open photos or a folder
+  {APP_ID} --version
+  {APP_ID} --export <photo|demo> -o <file>  Export one photo with its saved edits
+      [--recipe <file>] [export options]
+  {APP_ID} --batch-export <folder> -o <folder>
+      [--picked-only] [--name <template>] [export options]
+  {APP_ID} --screenshot <photo|demo> <out.png>
+      [--panel {PANELS}]
+      [--light|--dark] [--split] [--filmstrip] [--actual-size]
+      [--preset <name|file>] [--lut <file>] [--lut-builtin warm|cool|matte|noir]
+      [--width <px>] [--height <px>] [--scale <n>]
+  {APP_ID} --bench-startup <photo|demo>     Load timings and memory as JSON
+  {APP_ID} --bench-pipeline <photo|demo>    Render timings as JSON
+      [--preset <name|file>] [--lut <file>]
+
+Export options:
+  --format jpg|png|webp|tiff   --quality 50..100   --long-edge <px>
+  --16bit   --p3   --strip-exif   --preset <name|file>
+  --lut <file.cube>   --lut-intensity 0..200
+
+Name templates may use {{name}} {{seq}} {{w}} {{h}} {{rating}}."
     );
 }
 
@@ -52,7 +64,7 @@ fn main() -> ExitCode {
         }
     };
 
-    if !matches!(cmd, Command::Gui { .. }) {
+    if !matches!(cmd, Command::Gui(_)) {
         #[cfg(windows)]
         attach_parent_console();
     }
@@ -66,25 +78,14 @@ fn main() -> ExitCode {
             print_help();
             Ok(())
         }
-        Command::BenchStartup { input } => cli::run_bench_startup(&input, start),
-        Command::BenchPipeline { input, lut } => cli::run_bench_pipeline(&input, lut.as_deref()),
+        Command::BenchStartup(input) => cli::run_bench_startup(&input, start),
+        Command::BenchPipeline(input, preset, lut) => {
+            cli::run_bench_pipeline(&input, preset.as_deref(), lut.as_deref())
+        }
         Command::Screenshot(cfg) => cli::run_screenshot(&cfg),
         Command::Export(cfg) => cli::run_export(&cfg),
-        Command::Gui { path } => {
-            #[cfg(target_os = "linux")]
-            {
-                platform::linux::run_gui(path.as_deref())
-            }
-            #[cfg(windows)]
-            {
-                platform::windows::run_gui(path.as_deref())
-            }
-            #[cfg(not(any(target_os = "linux", windows)))]
-            {
-                let _ = path;
-                Err("Enki Darkroom GUI supports Windows 10/11 and Linux (Wayland).".to_string())
-            }
-        }
+        Command::BatchExport(cfg) => cli::run_batch_export(&cfg),
+        Command::Gui(paths) => platform::run_gui(&paths),
     };
 
     match result {

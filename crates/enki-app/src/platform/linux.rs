@@ -1,31 +1,34 @@
-//! Pure-Rust native Linux Wayland client for Enki Darkroom (CachyOS / Niri first-class).
-//!
-//! Zero C libraries (`ldd` links only `libc` / `libgcc_s`). Uses:
-//! - `wayrs-client` + `wayrs-protocols` over `$WAYLAND_DISPLAY`
-//! - Double-buffered `wl_shm` (`Format::Argb8888`) backed by `rustix::fs::memfd_create` + `mmap`
-//! - `xdg-decoration-unstable-v1` requesting `ServerSide` (so Niri `prefer-no-csd` tiles cleanly)
-//! - `wp_fractional_scale_v1` + `wp_viewporter` for sharp 1:1 HiDPI rendering
-//! - `wp_cursor_shape_v1` native compositor cursors
-//! - `poll(2)` idle sleep loop (`0.0%` idle CPU)
+//! Native Wayland client: shared-memory frames, layout-aware keys, drag-and-drop, and an idle `poll`.
 
-use std::ffi::{CStr, CString};
-use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::collections::HashMap;
+use std::ffi::{CStr, CString, OsString};
+use std::fs::File;
+use std::io::Read;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+use std::os::unix::ffi::OsStringExt;
+use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::slice;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use enki_codec::ExportFormat;
+use enki_codec::config::Config;
 use enki_core::{APP_ID, APP_NAME};
 use enki_ui::input::{Key, Modifiers, MouseButton};
+use enki_ui::jobs::Done;
 use enki_ui::render::UiRenderer;
-use enki_ui::state::{DarkroomState, HitTarget, HostAction};
-use rustix::event::{PollFd, PollFlags, poll};
+use enki_ui::state::{CursorKind, DarkroomState, HostAction};
+use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 use rustix::fs::{MemfdFlags, ftruncate, memfd_create};
 use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
+use rustix::pipe::{PipeFlags, pipe_with};
+use wayrs_client::object::Proxy;
 use wayrs_client::protocol::{
-    WlBuffer, WlCompositor, WlKeyboard, WlPointer, WlSeat, WlShm, WlShmPool, WlSurface, wl_buffer,
-    wl_keyboard, wl_pointer, wl_seat, wl_shm,
+    WlBuffer, WlCompositor, WlDataDevice, WlDataDeviceManager, WlDataOffer, WlKeyboard, WlPointer,
+    WlSeat, WlShm, WlShmPool, WlSurface, wl_buffer, wl_data_device, wl_data_device_manager,
+    wl_data_offer, wl_keyboard, wl_pointer, wl_seat, wl_shm, wl_surface,
 };
 use wayrs_client::{Connection, EventCtx, IoMode};
 use wayrs_protocols::cursor_shape_v1::{
@@ -42,6 +45,8 @@ use wayrs_protocols::xdg_shell::{
     XdgSurface, XdgToplevel, XdgWmBase, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
 
+use super::dialogs;
+use super::keymap::{Keymap, Press};
 use crate::theme::detect_theme_mode;
 
 const DEFAULT_W: u32 = 1360;
@@ -50,6 +55,10 @@ const DEFAULT_H: u32 = 840;
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
+
+/// Smooth-scroll distance that counts as one wheel notch.
+const NOTCH: f32 = 15.0;
+const URI_LIST: &CStr = c"text/uri-list";
 
 struct ShmSlot {
     width: u32,
@@ -110,7 +119,7 @@ impl ShmSlot {
             width as i32,
             height as i32,
             stride as i32,
-            wl_shm::Format::Argb8888,
+            wl_shm::Format::Xrgb8888,
             move |ctx| {
                 if let wl_buffer::Event::Release = ctx.event
                     && let Some(slot) = ctx.state.shm_slots.get_mut(slot_index)
@@ -150,11 +159,30 @@ impl Drop for ShmSlot {
     }
 }
 
+/// Key repeat of the held key.
+struct Repeat {
+    code: u32,
+    press: Press,
+    next: Instant,
+}
+
+#[derive(Default)]
+struct Axis {
+    distance: [f32; 2],
+    notches: [f32; 2],
+}
+
+/// The newest data offer: a drag, or a clipboard selection that is dropped unread.
+struct Drag {
+    offer: WlDataOffer,
+    files: bool,
+}
+
 struct WaylandApp {
     shm: WlShm,
     surface: WlSurface,
     viewport: Option<WpViewport>,
-    _frac_scale: Option<WpFractionalScaleV1>,
+    frac_scale: Option<WpFractionalScaleV1>,
     _xdg_surface: XdgSurface,
     xdg_toplevel: XdgToplevel,
     _decoration: Option<ZxdgToplevelDecorationV1>,
@@ -166,234 +194,247 @@ struct WaylandApp {
 
     logical_w: u32,
     logical_h: u32,
-    scale_120: u32, // 120 == 1.0x fractional scale
+    /// Fractional scale in 120ths.
+    scale_120: u32,
     configured: bool,
     needs_redraw: bool,
+    /// The compositor has not asked for another frame yet.
+    frame_pending: bool,
     running: bool,
-    pending_host_action: HostAction,
-    mods: Modifiers,
+    title: String,
+
     pointer_serial: u32,
+    cursor: Option<CursorKind>,
+    axis: Axis,
+
+    keymap: Keymap,
+    raw_mods: u32,
+    group: u32,
+    mods: Modifiers,
+    held: HashMap<u32, Key>,
+    repeat: Option<Repeat>,
+    repeat_every: Option<Duration>,
+    repeat_delay: Duration,
+
+    drag: Option<Drag>,
+    /// Offer being read, and whether its data has fully arrived.
+    dropped: Option<(WlDataOffer, Arc<AtomicBool>)>,
 
     state: DarkroomState,
     renderer: UiRenderer,
 }
 
 impl WaylandApp {
-    fn scale_f32(&self) -> f32 {
-        (self.scale_120 as f32 / 120.0).clamp(1.0, 4.0)
+    fn scale(&self) -> f32 {
+        (self.scale_120 as f32 / 120.0).clamp(0.5, 4.0)
     }
 
     fn phys_dims(&self) -> (u32, u32) {
-        let s = self.scale_f32();
-        (
-            ((self.logical_w as f32 * s).round() as u32).max(1),
-            ((self.logical_h as f32 * s).round() as u32).max(1),
-        )
+        let px = |v: u32| ((v as f32 * self.scale()).round() as u32).max(1);
+        (px(self.logical_w), px(self.logical_h))
     }
 
-    fn apply_action(&mut self, action: HostAction) {
+    fn apply(&mut self, action: HostAction) {
         match action {
             HostAction::None => {}
             HostAction::Redraw => self.needs_redraw = true,
             HostAction::Quit => self.running = false,
-            other => {
-                self.pending_host_action = other;
+            HostAction::Dialog(d) => {
+                let spec = self.state.dialog_spec(d);
+                dialogs::show(d, spec, self.state.jobs.outbox());
             }
         }
     }
 
-    fn draw_frame(&mut self, conn: &mut Connection<WaylandApp>) -> Result<(), String> {
-        if !self.configured {
-            return Ok(());
+    fn free_slot(&mut self, conn: &mut Connection<Self>) -> Result<Option<usize>, String> {
+        let (w, h) = self.phys_dims();
+        let fits = |s: &ShmSlot| !s.busy && s.width == w && s.height == h;
+        if let Some(i) = self.shm_slots.iter().position(fits) {
+            return Ok(Some(i));
         }
-        let (pw, ph) = self.phys_dims();
+        if self.shm_slots.len() < 2 {
+            let i = self.shm_slots.len();
+            self.shm_slots.push(ShmSlot::new(conn, self.shm, w, h, i)?);
+            return Ok(Some(i));
+        }
+        let Some(i) = self.shm_slots.iter().position(|s| !s.busy) else {
+            return Ok(None);
+        };
+        let slot = ShmSlot::new(conn, self.shm, w, h, i)?;
+        std::mem::replace(&mut self.shm_slots[i], slot).destroy_wl(conn);
+        Ok(Some(i))
+    }
 
-        // Pick a free slot matching `(pw, ph)` or reallocate one.
-        let slot_idx = if let Some(idx) = self
-            .shm_slots
-            .iter()
-            .position(|s| !s.busy && s.width == pw && s.height == ph)
-        {
-            idx
-        } else if self.shm_slots.len() < 2 {
-            let idx = self.shm_slots.len();
-            let slot = ShmSlot::new(conn, self.shm, pw, ph, idx)?;
-            self.shm_slots.push(slot);
-            idx
-        } else if let Some(idx) = self.shm_slots.iter().position(|s| !s.busy) {
-            let old = std::mem::replace(
-                &mut self.shm_slots[idx],
-                ShmSlot::new(conn, self.shm, pw, ph, idx)?,
-            );
-            old.destroy_wl(conn);
-            idx
-        } else {
+    fn draw_frame(&mut self, conn: &mut Connection<Self>) -> Result<(), String> {
+        let Some(i) = self.free_slot(conn)? else {
             return Ok(());
         };
-
-        let scale = self.scale_f32();
-        let slot = &mut self.shm_slots[slot_idx];
+        self.needs_redraw = false;
+        let (w, h) = self.phys_dims();
+        let scale = self.scale();
+        let slot = &mut self.shm_slots[i];
         self.renderer
-            .render_into_bgra8(slot.as_mut_slice(), pw, ph, scale, &mut self.state);
+            .render_into_bgra8(slot.as_mut_slice(), w, h, scale, &mut self.state);
         slot.busy = true;
         let buffer = slot.buffer;
 
         if let Some(vp) = self.viewport {
             vp.set_destination(conn, self.logical_w as i32, self.logical_h as i32);
         }
+        self.surface
+            .frame_with_cb(conn, |ctx| ctx.state.frame_pending = false);
+        self.frame_pending = true;
         self.surface.attach(conn, Some(buffer), 0, 0);
-        self.surface.damage_buffer(conn, 0, 0, pw as i32, ph as i32);
+        self.surface.damage_buffer(conn, 0, 0, w as i32, h as i32);
         self.surface.commit(conn);
-        self.needs_redraw = false;
 
         let title = self.state.window_title();
-        self.xdg_toplevel.set_title(conn, to_cstring(&title));
+        if title != self.title {
+            self.xdg_toplevel.set_title(conn, to_cstring(&title));
+            self.title = title;
+        }
+        self.update_cursor(conn);
         Ok(())
     }
 
-    fn update_cursor(&mut self, conn: &mut Connection<WaylandApp>) {
-        let Some(dev) = self.cursor_device else {
+    fn update_cursor(&mut self, conn: &mut Connection<Self>) {
+        use wp_cursor_shape_device_v1::Shape;
+        let kind = self.state.cursor();
+        let (Some(device), Some(pointer)) = (self.cursor_device, self.pointer) else {
             return;
         };
-        let shape = if self.state.drag.is_some() {
-            wp_cursor_shape_device_v1::Shape::Grabbing
-        } else if self.state.hovered == Some(HitTarget::SplitDivider) {
-            wp_cursor_shape_device_v1::Shape::EwResize
-        } else if self.state.space_held {
-            wp_cursor_shape_device_v1::Shape::Grab
-        } else if matches!(
-            self.state.hovered,
-            Some(
-                HitTarget::TopOpen
-                    | HitTarget::TopZoomToggle
-                    | HitTarget::TopBeforeAfter
-                    | HitTarget::TopSplitWipe
-                    | HitTarget::TopClipping
-                    | HitTarget::TopUndo
-                    | HitTarget::TopRedo
-                    | HitTarget::TopExport
-                    | HitTarget::TopHelp
-                    | HitTarget::ToolRail(_)
-                    | HitTarget::Slider(_)
-                    | HitTarget::HslChannel(_)
-                    | HitTarget::HslBwToggle
-                    | HitTarget::LutBuiltin(_)
-                    | HitTarget::LutLoadCube
-                    | HitTarget::LutBakeCube
-                    | HitTarget::LutNone
-                    | HitTarget::LutPlacement(_)
-                    | HitTarget::AspectPreset(_)
-                    | HitTarget::RotateCcw
-                    | HitTarget::RotateCw
-                    | HitTarget::FlipH
-                    | HitTarget::FlipV
-                    | HitTarget::ResetCrop
-                    | HitTarget::AutoTone
-                    | HitTarget::AutoWb
-                    | HitTarget::ResetActivePanel
-                    | HitTarget::ExportConfirm
-                    | HitTarget::ExportFormat(_)
-                    | HitTarget::ExportLongEdge(_)
-                    | HitTarget::FilmstripItem(_)
-            )
-        ) {
-            wp_cursor_shape_device_v1::Shape::Pointer
-        } else {
-            wp_cursor_shape_device_v1::Shape::Default
+        if self.pointer_serial == 0 || self.cursor == Some(kind) {
+            return;
+        }
+        self.cursor = Some(kind);
+        let shape = match kind {
+            CursorKind::Hidden => {
+                pointer.set_cursor(conn, self.pointer_serial, None, 0, 0);
+                return;
+            }
+            CursorKind::Default => Shape::Default,
+            CursorKind::Pointer => Shape::Pointer,
+            CursorKind::Crosshair => Shape::Crosshair,
+            CursorKind::Grab => Shape::Grab,
+            CursorKind::Grabbing => Shape::Grabbing,
+            CursorKind::ResizeH => Shape::EwResize,
+            CursorKind::ResizeV => Shape::NsResize,
+            CursorKind::ResizeNwSe => Shape::NwseResize,
+            CursorKind::ResizeNeSw => Shape::NeswResize,
+            CursorKind::Text => Shape::Text,
         };
-        dev.set_shape(conn, self.pointer_serial, shape);
+        device.set_shape(conn, self.pointer_serial, shape);
     }
 
-    fn run_pending_host_action(&mut self) {
-        let action = std::mem::replace(&mut self.pending_host_action, HostAction::None);
-        match action {
-            HostAction::OpenImageDialog => {
-                if let Some(p) =
-                    pick_file_dialog("Open Image — Enki", &["*.jpg *.jpeg *.png *.webp"])
-                {
-                    if let Err(e) = self.state.open_path(&p) {
-                        self.state.error_message = Some(e);
-                    }
-                    self.needs_redraw = true;
-                }
-            }
-            HostAction::OpenLutDialog => {
-                if let Some(p) = pick_file_dialog("Load 3D .cube LUT — Enki", &["*.cube *.CUBE"])
-                {
-                    if let Err(e) = self.state.load_lut_file(&p) {
-                        self.state.set_toast(e);
-                    }
-                    self.needs_redraw = true;
-                }
-            }
-            HostAction::ExportSaveDialog => {
-                let ext = match self.state.export_options.format {
-                    ExportFormat::Jpeg => "jpg",
-                    ExportFormat::Png => "png",
-                };
-                let suggested = default_export_name(&self.state.display_name, ext);
-                if let Some(p) = save_file_dialog("Export Image — Enki", &suggested) {
-                    if let Err(e) = self.state.export_current_image(&p) {
-                        self.state.set_toast(e);
-                    }
-                    self.needs_redraw = true;
-                }
-            }
-            HostAction::BakeLutSaveDialog => {
-                let suggested = default_export_name(&self.state.display_name, "cube");
-                if let Some(p) = save_file_dialog("Export 33³ .cube LUT — Enki", &suggested) {
-                    if let Err(e) = self.state.export_baked_lut(&p) {
-                        self.state.set_toast(e);
-                    }
-                    self.needs_redraw = true;
-                }
-            }
-            _ => {}
+    fn pointer_at(&mut self, x: f64, y: f64) {
+        let action = self.state.on_pointer_move(x as f32, y as f32);
+        self.apply(action);
+    }
+
+    fn send_key(&mut self, press: Press, repeat: bool) {
+        if let Some(key) = press.key {
+            let action = self.state.on_key_down(key, self.mods, repeat);
+            self.apply(action);
+        }
+        if let Some(c) = press.text.filter(|_| !self.mods.ctrl && !self.mods.alt) {
+            let action = self.state.on_text(c.encode_utf8(&mut [0; 4]));
+            self.apply(action);
+        }
+    }
+
+    fn release_keys(&mut self) {
+        self.repeat = None;
+        self.held.clear();
+        self.raw_mods = 0;
+        self.mods = Modifiers::default();
+        self.state.on_focus_lost();
+        self.needs_redraw = true;
+    }
+
+    /// Runs expired timers and returns how long the loop may sleep.
+    fn run_timers(&mut self) -> Option<Duration> {
+        let now = Instant::now();
+        if self.state.tick(now) {
+            self.needs_redraw = true;
+        }
+        if let (Some(r), Some(every)) = (&mut self.repeat, self.repeat_every)
+            && r.next <= now
+        {
+            r.next = now + every;
+            let press = r.press;
+            self.send_key(press, true);
+        }
+        let repeat = self.repeat.as_ref().map(|r| r.next);
+        let next = [self.state.next_deadline(), repeat]
+            .into_iter()
+            .flatten()
+            .min();
+        next.map(|t| t.saturating_duration_since(Instant::now()))
+    }
+
+    fn finish_drop(&mut self, conn: &mut Connection<Self>) {
+        if self
+            .dropped
+            .as_ref()
+            .is_some_and(|(_, done)| done.load(Ordering::Acquire))
+            && let Some((offer, _)) = self.dropped.take()
+        {
+            offer.finish(conn);
+            offer.destroy(conn);
         }
     }
 }
 
-pub fn run_gui(initial_path: Option<&Path>) -> Result<(), String> {
-    let mut conn: Connection<WaylandApp> =
-        Connection::connect().map_err(|e| format!("cannot connect to Wayland display: {e}"))?;
+pub fn run_gui(paths: &[PathBuf]) -> Result<(), String> {
+    let mut conn: Connection<WaylandApp> = Connection::connect().map_err(|e| {
+        format!("cannot connect to a Wayland display: {e}. Enki needs a Wayland session")
+    })?;
     conn.blocking_roundtrip()
-        .map_err(|e| format!("Wayland initial roundtrip failed: {e}"))?;
+        .map_err(|e| format!("Wayland roundtrip failed: {e}"))?;
 
+    let missing = |name: &str| {
+        let name = name.to_string();
+        move |e| format!("the compositor does not support {name}: {e}")
+    };
     let compositor: WlCompositor = conn
         .bind_singleton(4..=6)
-        .map_err(|e| format!("missing wl_compositor: {e}"))?;
-    let shm: WlShm = conn
-        .bind_singleton(1..=2)
-        .map_err(|e| format!("missing wl_shm: {e}"))?;
+        .map_err(missing("wl_compositor"))?;
+    let shm: WlShm = conn.bind_singleton(1..=1).map_err(missing("wl_shm"))?;
     let xdg_wm_base: XdgWmBase = conn
         .bind_singleton_with_cb(1..=6, |ctx: EventCtx<WaylandApp, XdgWmBase>| {
             if let xdg_wm_base::Event::Ping(serial) = ctx.event {
                 ctx.proxy.pong(ctx.conn, serial);
             }
         })
-        .map_err(|e| format!("missing xdg_wm_base: {e}"))?;
-
+        .map_err(missing("xdg_wm_base"))?;
     let viewporter: Option<WpViewporter> = conn.bind_singleton(1..=1).ok();
     let frac_mgr: Option<WpFractionalScaleManagerV1> = conn.bind_singleton(1..=1).ok();
     let deco_mgr: Option<ZxdgDecorationManagerV1> = conn.bind_singleton(1..=1).ok();
     let cursor_mgr: Option<WpCursorShapeManagerV1> = conn.bind_singleton(1..=1).ok();
+    let seat: Option<WlSeat> = conn.bind_singleton_with_cb(5..=9, on_seat_event).ok();
+    let data_mgr: Option<WlDataDeviceManager> = conn.bind_singleton(3..=3).ok();
+    if let (Some(mgr), Some(seat)) = (data_mgr, seat) {
+        mgr.get_data_device_with_cb(&mut conn, seat, on_data_event);
+    }
 
-    let _seat: Option<WlSeat> = conn.bind_singleton_with_cb(1..=9, on_seat_event).ok();
-
-    let surface = compositor.create_surface(&mut conn);
+    let surface = compositor.create_surface_with_cb(&mut conn, |ctx| {
+        if let wl_surface::Event::PreferredBufferScale(n) = ctx.event
+            && ctx.state.frac_scale.is_none()
+            && ctx.state.viewport.is_some()
+        {
+            ctx.state.scale_120 = n.max(1) as u32 * 120;
+            ctx.state.needs_redraw = true;
+        }
+    });
     let viewport = viewporter.map(|vp| vp.get_viewport(&mut conn, surface));
-    let frac_scale = frac_mgr.map(|fm| {
+    let frac_scale = frac_mgr.filter(|_| viewport.is_some()).map(|fm| {
         fm.get_fractional_scale_with_cb(&mut conn, surface, |ctx| {
-            if let wp_fractional_scale_v1::Event::PreferredScale(scale_120) = ctx.event
-                && scale_120 >= 60
-                && ctx.state.scale_120 != scale_120
-            {
-                ctx.state.scale_120 = scale_120;
+            if let wp_fractional_scale_v1::Event::PreferredScale(s) = ctx.event {
+                ctx.state.scale_120 = s.max(60);
                 ctx.state.needs_redraw = true;
             }
         })
     });
-
     let xdg_surface = xdg_wm_base.get_xdg_surface_with_cb(&mut conn, surface, |ctx| {
         if let xdg_surface::Event::Configure(serial) = ctx.event {
             ctx.proxy.ack_configure(ctx.conn, serial);
@@ -401,50 +442,45 @@ pub fn run_gui(initial_path: Option<&Path>) -> Result<(), String> {
             ctx.state.needs_redraw = true;
         }
     });
-
     let xdg_toplevel = xdg_surface.get_toplevel_with_cb(&mut conn, |ctx| match ctx.event {
-        xdg_toplevel::Event::Configure(args) => {
-            if args.width > 0 && args.height > 0 {
-                let w = args.width as u32;
-                let h = args.height as u32;
-                if ctx.state.logical_w != w || ctx.state.logical_h != h {
-                    ctx.state.logical_w = w;
-                    ctx.state.logical_h = h;
-                    ctx.state.needs_redraw = true;
-                }
-            }
+        xdg_toplevel::Event::Configure(c) if c.width > 0 && c.height > 0 => {
+            ctx.state.logical_w = c.width as u32;
+            ctx.state.logical_h = c.height as u32;
         }
         xdg_toplevel::Event::Close => {
-            ctx.state.running = false;
+            let action = ctx.state.state.request_quit();
+            ctx.state.apply(action);
         }
         _ => {}
     });
-
     xdg_toplevel.set_app_id(&mut conn, to_cstring(APP_ID));
     xdg_toplevel.set_title(&mut conn, to_cstring(APP_NAME));
     xdg_toplevel.set_min_size(&mut conn, 760, 500);
-
     let decoration = deco_mgr.map(|dm| {
         let dec = dm.get_toplevel_decoration(&mut conn, xdg_toplevel);
         dec.set_mode(&mut conn, zxdg_toplevel_decoration_v1::Mode::ServerSide);
         dec
     });
-
     surface.commit(&mut conn);
 
-    // Overlap image decode while compositor processes initial configure!
-    let mut state = DarkroomState::new(detect_theme_mode());
-    if let Some(p) = initial_path
-        && let Err(e) = state.open_path(p)
-    {
-        state.error_message = Some(e);
+    let wake_fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
+        .map_err(|e| format!("eventfd failed: {e}"))?;
+    let remote = wake_fd
+        .try_clone()
+        .map_err(|e| format!("eventfd clone failed: {e}"))?;
+    let mut state = DarkroomState::with_config(detect_theme_mode(), Config::load());
+    state.jobs.set_waker(Arc::new(move || {
+        let _ = rustix::io::write(&remote, &1u64.to_ne_bytes());
+    }));
+    if !paths.is_empty() {
+        state.open_or_report(paths);
     }
 
     let mut app = WaylandApp {
         shm,
         surface,
         viewport,
-        _frac_scale: frac_scale,
+        frac_scale,
         _xdg_surface: xdg_surface,
         xdg_toplevel,
         _decoration: decoration,
@@ -458,249 +494,346 @@ pub fn run_gui(initial_path: Option<&Path>) -> Result<(), String> {
         scale_120: 120,
         configured: false,
         needs_redraw: true,
+        frame_pending: false,
         running: true,
-        pending_host_action: HostAction::None,
-        mods: Modifiers::default(),
+        title: APP_NAME.to_string(),
         pointer_serial: 0,
+        cursor: None,
+        axis: Axis::default(),
+        keymap: Keymap::default(),
+        raw_mods: 0,
+        group: 0,
+        mods: Modifiers::default(),
+        held: HashMap::new(),
+        repeat: None,
+        repeat_every: Some(Duration::from_millis(33)),
+        repeat_delay: Duration::from_millis(400),
+        drag: None,
+        dropped: None,
         state,
         renderer: UiRenderer::new(),
     };
 
-    conn.flush(IoMode::Blocking)
-        .map_err(|e| format!("Wayland initial flush failed: {e}"))?;
+    let result = event_loop(&mut conn, &mut app, &wake_fd);
+    app.state.request_quit();
+    result
+}
 
-    // Pure `poll(2)` event loop — sleeps indefinitely when idle (0.0% idle CPU).
+fn event_loop(
+    conn: &mut Connection<WaylandApp>,
+    app: &mut WaylandApp,
+    wake: &OwnedFd,
+) -> Result<(), String> {
     while app.running {
-        if app.configured && app.needs_redraw {
-            app.draw_frame(&mut conn)?;
+        let sleep = app.run_timers();
+        if app.configured && app.needs_redraw && !app.frame_pending {
+            app.draw_frame(conn)?;
         }
-        let _ = conn.flush(IoMode::Blocking);
+        app.update_cursor(conn);
+        conn.flush(IoMode::Blocking)
+            .map_err(|e| format!("lost the Wayland connection: {e}"))?;
 
-        // SAFETY: `conn` outlives `conn_fd` within this loop iteration.
+        // Painting can start timers, e.g. the delayed full-detail pass.
+        let sleep = match (sleep, app.state.next_deadline()) {
+            (a, Some(t)) => {
+                let b = t.saturating_duration_since(Instant::now());
+                Some(a.map_or(b, |a| a.min(b)))
+            }
+            (a, None) => a,
+        };
+        let timeout = sleep.map(|d| {
+            let d = d + Duration::from_micros(500);
+            Timespec {
+                tv_sec: d.as_secs() as _,
+                tv_nsec: d.subsec_nanos() as _,
+            }
+        });
+        // SAFETY: `conn` stays open and is not replaced while `conn_fd` is in use.
         let conn_fd = unsafe { BorrowedFd::borrow_raw(conn.as_raw_fd()) };
-        let mut fds = [PollFd::new(&conn_fd, PollFlags::IN)];
-        match poll(&mut fds, None) {
-            Ok(_) => {}
-            Err(rustix::io::Errno::INTR) => continue,
+        let mut fds = [
+            PollFd::new(&conn_fd, PollFlags::IN),
+            PollFd::from_borrowed_fd(wake.as_fd(), PollFlags::IN),
+        ];
+        match poll(&mut fds, timeout.as_ref()) {
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
             Err(e) => return Err(format!("poll failed: {e}")),
         }
-
-        if let Err(e) = conn.recv_events(IoMode::NonBlocking)
-            && e.kind() != std::io::ErrorKind::WouldBlock
-        {
-            return Err(format!("Wayland recv error: {e}"));
+        if !fds[1].revents().is_empty() {
+            let _ = rustix::io::read(wake, &mut [0u8; 8]);
+            if app.state.on_wake() {
+                app.needs_redraw = true;
+            }
+            app.finish_drop(conn);
         }
-        conn.dispatch_events(&mut app);
-        app.run_pending_host_action();
+        match conn.recv_events(IoMode::NonBlocking) {
+            Ok(()) => conn.dispatch_events(app),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(e) => return Err(format!("lost the Wayland connection: {e}")),
+        }
     }
-
     Ok(())
 }
 
 fn on_seat_event(ctx: EventCtx<WaylandApp, WlSeat>) {
-    if let wl_seat::Event::Capabilities(caps) = ctx.event {
-        if caps.contains(wl_seat::Capability::Pointer) && ctx.state.pointer.is_none() {
-            let ptr = ctx.proxy.get_pointer_with_cb(ctx.conn, on_pointer_event);
-            if let Some(mgr) = ctx.state.cursor_mgr {
-                ctx.state.cursor_device = Some(mgr.get_pointer(ctx.conn, ptr));
-            }
-            ctx.state.pointer = Some(ptr);
+    let wl_seat::Event::Capabilities(caps) = ctx.event else {
+        return;
+    };
+    let app = ctx.state;
+    if !caps.contains(wl_seat::Capability::Pointer) {
+        if let Some(d) = app.cursor_device.take() {
+            d.destroy(ctx.conn);
         }
-        if caps.contains(wl_seat::Capability::Keyboard) && ctx.state.keyboard.is_none() {
-            let kb = ctx.proxy.get_keyboard_with_cb(ctx.conn, on_keyboard_event);
-            ctx.state.keyboard = Some(kb);
+        if let Some(p) = app.pointer.take() {
+            p.release(ctx.conn);
         }
+    } else if app.pointer.is_none() {
+        let p = ctx.proxy.get_pointer_with_cb(ctx.conn, on_pointer_event);
+        app.cursor_device = app.cursor_mgr.map(|m| m.get_pointer(ctx.conn, p));
+        app.pointer = Some(p);
+    }
+    if !caps.contains(wl_seat::Capability::Keyboard) {
+        if let Some(k) = app.keyboard.take() {
+            k.release(ctx.conn);
+            app.release_keys();
+        }
+    } else if app.keyboard.is_none() {
+        let k = ctx.proxy.get_keyboard_with_cb(ctx.conn, on_keyboard_event);
+        app.keyboard = Some(k);
     }
 }
 
 fn on_pointer_event(ctx: EventCtx<WaylandApp, WlPointer>) {
+    let app = ctx.state;
     match ctx.event {
-        wl_pointer::Event::Enter(args) => {
-            ctx.state.pointer_serial = args.serial;
-            let action = ctx.state.state.on_pointer_move(
-                args.surface_x.as_f64() as f32,
-                args.surface_y.as_f64() as f32,
-            );
-            ctx.state.apply_action(action);
-            ctx.state.update_cursor(ctx.conn);
+        wl_pointer::Event::Enter(a) => {
+            app.pointer_serial = a.serial;
+            app.cursor = None;
+            app.pointer_at(a.surface_x.as_f64(), a.surface_y.as_f64());
         }
-        wl_pointer::Event::Motion(args) => {
-            let action = ctx.state.state.on_pointer_move(
-                args.surface_x.as_f64() as f32,
-                args.surface_y.as_f64() as f32,
-            );
-            ctx.state.apply_action(action);
-            ctx.state.update_cursor(ctx.conn);
+        wl_pointer::Event::Leave(_) => {
+            let action = app.state.on_pointer_leave();
+            app.apply(action);
         }
-        wl_pointer::Event::Button(args) => {
-            let btn = match args.button {
+        wl_pointer::Event::Motion(a) => {
+            app.pointer_at(a.surface_x.as_f64(), a.surface_y.as_f64());
+        }
+        wl_pointer::Event::Button(a) => {
+            let button = match a.button {
                 BTN_LEFT => MouseButton::Left,
                 BTN_RIGHT => MouseButton::Right,
                 BTN_MIDDLE => MouseButton::Middle,
                 _ => return,
             };
-            let lx = ctx.state.state.pointer_x;
-            let ly = ctx.state.state.pointer_y;
-            let action = match args.state {
-                wl_pointer::ButtonState::Pressed => ctx.state.state.on_pointer_down(btn, lx, ly),
-                wl_pointer::ButtonState::Released => ctx.state.state.on_pointer_up(btn),
-                _ => HostAction::None,
+            let action = match a.state {
+                wl_pointer::ButtonState::Pressed => app.state.on_pointer_down(button),
+                _ => app.state.on_pointer_up(),
             };
-            ctx.state.apply_action(action);
-            ctx.state.update_cursor(ctx.conn);
+            app.apply(action);
         }
-        wl_pointer::Event::Axis(args) if args.axis == wl_pointer::Axis::VerticalScroll => {
-            let action = ctx.state.state.on_scroll(args.value.as_f64() as f32);
-            ctx.state.apply_action(action);
+        wl_pointer::Event::Axis(a) => {
+            let i = (a.axis == wl_pointer::Axis::VerticalScroll) as usize;
+            app.axis.distance[i] += a.value.as_f64() as f32;
+        }
+        wl_pointer::Event::AxisDiscrete(a) => {
+            let i = (a.axis == wl_pointer::Axis::VerticalScroll) as usize;
+            app.axis.notches[i] += a.discrete as f32;
+        }
+        wl_pointer::Event::AxisValue120(a) => {
+            let i = (a.axis == wl_pointer::Axis::VerticalScroll) as usize;
+            app.axis.notches[i] += a.value120 as f32 / 120.0;
+        }
+        wl_pointer::Event::Frame => {
+            let a = std::mem::take(&mut app.axis);
+            let steps = |i: usize| match a.notches[i] {
+                0.0 => a.distance[i] / NOTCH,
+                n => n,
+            };
+            let action = app.state.on_scroll(steps(0), steps(1));
+            app.apply(action);
         }
         _ => {}
     }
 }
 
 fn on_keyboard_event(ctx: EventCtx<WaylandApp, WlKeyboard>) {
+    let app = ctx.state;
     match ctx.event {
-        wl_keyboard::Event::Modifiers(m) => {
-            // Standard XKB depressed modifier bitmask: Shift=1, Ctrl=4, Alt=8.
-            ctx.state.mods.shift = (m.mods_depressed & 0x01) != 0;
-            ctx.state.mods.ctrl = (m.mods_depressed & 0x04) != 0;
-            ctx.state.mods.alt = (m.mods_depressed & 0x08) != 0;
-            ctx.state.state.shift_held = ctx.state.mods.shift;
-            ctx.state.state.ctrl_held = ctx.state.mods.ctrl;
+        wl_keyboard::Event::Keymap(k) if k.format == wl_keyboard::KeymapFormat::XkbV1 => {
+            if let Some(text) = read_keymap(&k.fd, k.size as usize) {
+                app.keymap = Keymap::parse(&text);
+            }
         }
-        wl_keyboard::Event::Key(k) => {
-            let Some(key) = evdev_to_key(k.key, ctx.state.mods.shift) else {
-                return;
+        wl_keyboard::Event::Enter(_) => {
+            let theme = detect_theme_mode();
+            if app.state.theme != theme {
+                app.state.theme = theme;
+                app.needs_redraw = true;
+            }
+        }
+        wl_keyboard::Event::Leave(_) => app.release_keys(),
+        wl_keyboard::Event::RepeatInfo(r) => {
+            app.repeat_every = (r.rate > 0).then(|| Duration::from_secs_f32(1.0 / r.rate as f32));
+            app.repeat_delay = Duration::from_millis(r.delay.max(0) as u64);
+        }
+        wl_keyboard::Event::Modifiers(m) => {
+            app.raw_mods = m.mods_depressed | m.mods_latched | m.mods_locked;
+            app.group = m.group;
+            app.mods = Modifiers {
+                shift: app.raw_mods & 1 != 0,
+                ctrl: app.raw_mods & 4 != 0,
+                alt: app.raw_mods & 8 != 0,
             };
-            match k.state {
-                wl_keyboard::KeyState::Pressed => {
-                    let action = ctx.state.state.on_key_down(key, ctx.state.mods);
-                    ctx.state.apply_action(action);
-                }
-                wl_keyboard::KeyState::Released => {
-                    ctx.state.state.on_key_up(key);
-                }
-                _ => {}
+            let action = app.state.set_modifiers(app.mods);
+            app.apply(action);
+        }
+        wl_keyboard::Event::Key(k) if k.state == wl_keyboard::KeyState::Pressed => {
+            let press = app.keymap.press(k.key, app.raw_mods, app.group);
+            if let Some(key) = press.key {
+                app.held.insert(k.key, key);
+            }
+            app.repeat = (press.key.is_some() || press.text.is_some()).then(|| Repeat {
+                code: k.key,
+                press,
+                next: Instant::now() + app.repeat_delay,
+            });
+            app.send_key(press, false);
+        }
+        wl_keyboard::Event::Key(k) if k.state == wl_keyboard::KeyState::Released => {
+            if app.repeat.as_ref().is_some_and(|r| r.code == k.key) {
+                app.repeat = None;
+            }
+            if let Some(key) = app.held.remove(&k.key) {
+                let action = app.state.on_key_up(key);
+                app.apply(action);
             }
         }
         _ => {}
     }
 }
 
-/// Maps Linux evdev keycodes (from `input-event-codes.h`) to `enki_ui::input::Key`.
-fn evdev_to_key(code: u32, shift: bool) -> Option<Key> {
-    match code {
-        1 => Some(Key::Escape),
-        11 => Some(Key::Zero),
-        12 => Some(Key::Minus),
-        13 => Some(Key::Plus),
-        14 => Some(Key::Backspace),
-        15 => Some(Key::Tab),
-        28 => Some(Key::Enter),
-        57 => Some(Key::Space),
-        103 => Some(Key::Up),
-        105 => Some(Key::Left),
-        106 => Some(Key::Right),
-        108 => Some(Key::Down),
-        2 => Some(Key::Char('1')),
-        3 => Some(Key::Char('2')),
-        4 => Some(Key::Char('3')),
-        5 => Some(Key::Char('4')),
-        6 => Some(Key::Char('5')),
-        17 => Some(Key::Char('w')),
-        18 => Some(Key::Char('e')),
-        19 => Some(Key::Char('r')),
-        21 => Some(Key::Char('y')),
-        22 => Some(Key::Char('u')),
-        24 => Some(Key::Char('o')),
-        25 => Some(Key::Char('p')),
-        33 => Some(Key::Char('f')),
-        36 => Some(Key::Char('j')),
-        38 => Some(Key::Char('l')),
-        43 => Some(Key::Char('\\')),
-        44 => Some(Key::Char('z')),
-        45 => Some(Key::Char('x')),
-        46 => Some(Key::Char('c')),
-        50 => Some(Key::Char('m')),
-        53 => Some(if shift {
-            Key::Char('?')
-        } else {
-            Key::Char('/')
-        }),
-        _ => None,
+/// Copies the NUL-terminated keymap out of the compositor's shared memory.
+fn read_keymap(fd: &OwnedFd, size: usize) -> Option<String> {
+    if size == 0 || size > 16 << 20 {
+        return None;
+    }
+    let mut bytes = vec![0u8; size];
+    let mut done = 0;
+    while done < size {
+        match rustix::io::pread(fd, &mut bytes[done..], done as u64) {
+            Ok(0) => break,
+            Ok(n) => done += n,
+            Err(rustix::io::Errno::INTR) => {}
+            Err(_) => return None,
+        }
+    }
+    let end = bytes[..done].iter().position(|b| *b == 0).unwrap_or(done);
+    Some(String::from_utf8_lossy(&bytes[..end]).into_owned())
+}
+
+fn on_data_event(ctx: EventCtx<WaylandApp, WlDataDevice>) {
+    use wl_data_device_manager::DndAction;
+    let app = ctx.state;
+    match ctx.event {
+        wl_data_device::Event::DataOffer(offer) => {
+            let new = Drag {
+                offer,
+                files: false,
+            };
+            if let Some(old) = app.drag.replace(new) {
+                old.offer.destroy(ctx.conn);
+            }
+            ctx.conn.set_callback_for(offer, |ctx| {
+                if let wl_data_offer::Event::Offer(mime) = ctx.event
+                    && mime.as_c_str() == URI_LIST
+                    && let Some(d) = ctx.state.drag.as_mut().filter(|d| d.offer == ctx.proxy)
+                {
+                    d.files = true;
+                }
+            });
+        }
+        wl_data_device::Event::Enter(e) => {
+            if let Some(d) = app.drag.as_ref().filter(|d| Some(d.offer.id()) == e.id) {
+                let mime = d.files.then(|| URI_LIST.to_owned());
+                d.offer.accept(ctx.conn, e.serial, mime);
+                if d.files {
+                    let copy = DndAction::Copy;
+                    d.offer.set_actions(ctx.conn, copy, copy);
+                }
+            }
+        }
+        wl_data_device::Event::Leave => {
+            if let Some(d) = app.drag.take() {
+                d.offer.destroy(ctx.conn);
+            }
+        }
+        wl_data_device::Event::Drop => {
+            let Some(d) = app.drag.take() else {
+                return;
+            };
+            if !d.files || app.dropped.is_some() {
+                d.offer.destroy(ctx.conn);
+                return;
+            }
+            let Ok((reader, writer)) = pipe_with(PipeFlags::CLOEXEC) else {
+                d.offer.destroy(ctx.conn);
+                return;
+            };
+            d.offer.receive(ctx.conn, URI_LIST.to_owned(), writer);
+            let done = Arc::new(AtomicBool::new(false));
+            app.dropped = Some((d.offer, done.clone()));
+            let out = app.state.jobs.outbox();
+            thread::spawn(move || {
+                let mut text = Vec::new();
+                let _ = File::from(reader).take(1 << 20).read_to_end(&mut text);
+                done.store(true, Ordering::Release);
+                out.send(Done::Dropped(parse_uri_list(&text)));
+            });
+        }
+        wl_data_device::Event::Selection(_) => {
+            if let Some(d) = app.drag.take() {
+                d.offer.destroy(ctx.conn);
+            }
+        }
+        _ => {}
     }
 }
 
-fn default_export_name(display_name: &str, ext: &str) -> String {
-    let stem = Path::new(display_name)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("enki_export");
-    format!("{stem}_enki.{ext}")
-}
-
-fn pick_file_dialog(title: &str, patterns: &[&str]) -> Option<PathBuf> {
-    let filter = patterns.join(" ");
-    if let Ok(out) = Command::new("zenity")
-        .args([
-            "--file-selection",
-            "--title",
-            title,
-            "--file-filter",
-            &filter,
-        ])
-        .output()
-        && out.status.success()
-    {
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !s.is_empty() {
-            return Some(PathBuf::from(s));
-        }
-    }
-    if let Ok(out) = Command::new("kdialog")
-        .args(["--getopenfilename", ".", &filter, "--title", title])
-        .output()
-        && out.status.success()
-    {
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !s.is_empty() {
-            return Some(PathBuf::from(s));
-        }
-    }
-    None
-}
-
-fn save_file_dialog(title: &str, suggested_name: &str) -> Option<PathBuf> {
-    if let Ok(out) = Command::new("zenity")
-        .args([
-            "--file-selection",
-            "--save",
-            "--confirm-overwrite",
-            "--title",
-            title,
-            "--filename",
-            suggested_name,
-        ])
-        .output()
-        && out.status.success()
-    {
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !s.is_empty() {
-            return Some(PathBuf::from(s));
-        }
-    }
-    if let Ok(out) = Command::new("kdialog")
-        .args(["--getsavefilename", suggested_name, "--title", title])
-        .output()
-        && out.status.success()
-    {
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !s.is_empty() {
-            return Some(PathBuf::from(s));
-        }
-    }
-    None
+/// Local paths from a `text/uri-list` payload.
+fn parse_uri_list(text: &[u8]) -> Vec<PathBuf> {
+    text.split(|b| *b == b'\n')
+        .filter_map(|line| {
+            let line = line.trim_ascii();
+            let rest = line.strip_prefix(b"file://")?;
+            let path = &rest[rest.iter().position(|b| *b == b'/')?..];
+            let mut out = Vec::with_capacity(path.len());
+            let mut i = 0;
+            while i < path.len() {
+                let hex = path.get(i + 1..i + 3).filter(|_| path[i] == b'%');
+                let byte = hex
+                    .and_then(|h| std::str::from_utf8(h).ok())
+                    .and_then(|h| u8::from_str_radix(h, 16).ok());
+                out.push(byte.unwrap_or(path[i]));
+                i += if byte.is_some() { 3 } else { 1 };
+            }
+            Some(PathBuf::from(OsString::from_vec(out)))
+        })
+        .collect()
 }
 
 fn to_cstring(s: &str) -> CString {
-    CString::new(s.replace('\0', "")).unwrap_or_else(|_| CString::new("Enki").unwrap())
+    CString::new(s.replace('\0', "")).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dropped_uris_become_paths() {
+        let list =
+            b"# comment\r\nfile:///a%20b/%E5%A4%8F.jpg\r\nfile://host/c%zz.png\r\nhttps://x/y\r\n";
+        let got = parse_uri_list(list);
+        let want = ["/a b/夏.jpg", "/c%zz.png"].map(PathBuf::from);
+        assert_eq!(got, want);
+    }
 }

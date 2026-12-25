@@ -10,6 +10,7 @@ description = "Pure-Rust linear-f32 non-destructive tiled image processing DAG a
 
 [dependencies]
 enki-core = { path = "../enki-core" }
+rayon.workspace = true
 
 [lints]
 workspace = true

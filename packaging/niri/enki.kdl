@@ -1,0 +1,7 @@
+// Enki Darkroom: Niri window rule
+// Include in ~/.config/niri/config.kdl
+
+window-rule {
+    match app-id=r#"^enki$"#
+    open-maximized true
+}

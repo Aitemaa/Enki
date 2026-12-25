@@ -10,11 +10,20 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **M0** | `0.0.1` | ✅ Shipped | Scaffold, Brand & CI Gates | Repo, workspace crates, `assets/icon.svg` + `banner.svg`, Archivo font subset, CI pure-Rust/size/`ldd` gates |
 | **M1** | `v0.1.0` | ✅ Shipped | **Core Darkroom MVP + HSL & 3D LUTs** | Native Win32 + Wayland/Niri shell, pure-Rust JPEG/PNG/WebP + EXIF, Light + WB/Color + **8-Band OkLCh HSL & B&W Mix** + **`.cube` 3D LUTs (Pre/Post + 33³ Bake)** + Crop/Rotate/Straighten, Live RGB Histogram, Before/After Wipe, Undo/Redo, Export, `--bench-startup`, `--bench-pipeline`, `--screenshot`, `--export` |
-| **M2** | `v0.2.0` | Next | **Lightroom Curves, Grading & Workflow** | Tone Curves (Parametric + RGB Point), 3-Way Color Grading Wheels, Vignette + Grain, Auto Tone, Filmstrip thumbnails + Ratings/Flags, Presets, Copy/Paste, Named Versions, Batch Export |
-| **M3** | `v0.3.0` | Planned | **Pro Image Engine & Camera RAW** | Pure-Rust Camera RAW (`rawler` w/ instant embedded JPEG preview), Texture / Clarity / Dehaze, Sharpening (w/ Edge Masking) + Luminance/Color Noise Reduction, AVX2/SSE4 SIMD hot-path optimization |
-| **M4** | `v0.4.0` | Planned | **Selective Masking & Optics** | Multi-mask engine (Linear, Radial, Brush, Luminance Range, Color Range + Add/Subtract/Intersect), Optics (Chromatic Aberration + Distortion/Vignette), Upright/Perspective geometry |
-| **M5** | `v0.5.0` | Planned | **Retouching & Precision Color** | Non-destructive Heal (Poisson/gradient seamless blend) & Clone brush, Point Color eyedropper, optional `.enki.json` sidecars & basic `.xmp` import/export |
-| **M6** | `v1.0.0` | Planned | **Packaging, Polish & Release** | Windows Inno Setup 6 + portable zip, Linux `install.sh` + `.desktop` + Niri `.kdl` + Arch `PKGBUILD`, `release.yml`, Iris Loupe handoff integration, final README screenshots & measured footprint table |
+| **M2** | `v0.2.0` | ✅ Shipped | **Lightroom Curves, Grading & Workflow** | Parametric + RGB Point Tone Curves (Fritsch-Carlson monotone splines), 3-Way + Global Oklab Color Grading Wheels, Post-Crop Vignette + multi-octave Film Grain, 6 Curated + User Presets, Copy/Paste Settings with selective `CopyMask`, Named Versions, Thumbnail Filmstrip with persisted Ratings/Flags, UI + CLI Batch Export |
+| **M3** | `v0.3.0` | ✅ Done | **Pro Image Engine & Camera RAW** | Pure-Rust Camera RAW (`rawler` w/ instant embedded JPEG preview), Texture / Clarity / Dehaze, Sharpening (w/ Edge Masking) + Luminance/Color Noise Reduction, AVX2/SSE4 SIMD hot-path optimization |
+| **M4** | `v0.4.0` | ✅ Done | **Selective Masking & Optics** | Multi-mask engine (Linear, Radial, Brush, Luminance Range, Color Range + Add/Subtract/Intersect), Optics (Chromatic Aberration + Distortion/Vignette), Upright/Perspective geometry |
+| **M5** | `v0.5.0` | ✅ Done | **Retouching & Precision Color** | Non-destructive Heal (Poisson/gradient seamless blend) & Clone brush, Point Color eyedropper, optional `.enki.json` sidecars & basic `.xmp` import/export |
+| **M6** | `v1.0.0` | Code done, release open | **Packaging, Polish & Release** | Windows Inno Setup 6 + portable zip, Linux `install.sh` + `.desktop` + Niri `.kdl` + Arch `PKGBUILD`, `release.yml`, Iris Loupe handoff integration, final README screenshots & measured footprint table |
+
+### Open before the v1.0.0 tag
+
+- Run the app and the installer on Windows 10/11. The Windows shell is only type-checked and linted from Linux so far.
+- Run `ci.yml` and `release.yml` once on GitHub.
+- Measure the slider, export, and startup budgets at normal CPU speed. The README numbers come from a power-capped laptop.
+- The binary is 6.59 MiB against the 6.5 MiB target (8 MiB cap).
+- Compare against Darktable and the Windows incumbents on the same hardware.
+- Newer cameras depend on `rawler`: Sony A7 V, Panasonic FZ83, and Samsung EK-GN120 samples open as the embedded preview only.
 
 ---
 
@@ -24,7 +33,7 @@
 **Goal:** Lock in the pure-Rust workspace architecture, visual brand identity, CI gates, and real hardware baselines before writing feature code.
 
 - **Repo & Workspace Setup**
-  - Initialize Rust 2024 (`rust-version = "1.88"`, `resolver = "3"`) 5-crate workspace: `enki-core`, `enki-codec`, `enki-engine`, `enki-ui`, `enki-app`.
+  - Initialize Rust 2024 (`rust-version = "1.89"`, `resolver = "3"`) 5-crate workspace: `enki-core`, `enki-codec`, `enki-engine`, `enki-ui`, `enki-app`.
   - Configure `[profile.release]` (`opt-level = "z"`, `lto = "fat"`, `codegen-units = 1`, `strip = "symbols"`, `panic = "abort"`, plus `opt-level = 3` override for `enki-core` and `enki-engine`).
 - **Design Tokens & Brand Assets**
   - Implement `Palette::DARK` / `Palette::LIGHT` verbatim in `enki-core/src/theme.rs`.
@@ -167,7 +176,7 @@
   - `packaging/linux/enki.desktop`, `packaging/linux/install.sh`, `packaging/niri/enki.kdl`, and `packaging/arch/PKGBUILD`.
   - `.github/workflows/release.yml` building Windows setup exe + portable zip + Linux tarball + `SHA256SUMS` into a draft GitHub Release on `v*` tags.
 - **Screenshots, Benchmarks & README**
-  - Generate and visually inspect official offscreen screenshots (`docs/screenshots/darkroom-dark.png`, `docs/screenshots/color-grading-light.png`, `docs/screenshots/masking-dark.png`) via `enki --screenshot`.
+  - Generate and visually inspect official offscreen screenshots (`docs/screenshots/darkroom-dark.png`, `docs/screenshots/grading-light.png`, `docs/screenshots/masking-dark.png`) via `enki --screenshot`.
   - Measure real release footprint, RAM, cold-start, and pipeline timings on Windows 11 + CachyOS/Niri hardware and publish exact numbers in `README.md`.
 - **Suite Integration**
   - Document and verify seamless `"Edit in Enki"` CLI handoff (`enki <path>`) from **Iris Loupe**.

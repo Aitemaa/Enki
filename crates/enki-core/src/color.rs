@@ -118,6 +118,14 @@ pub fn white_balance_gains(temp: f32, tint: f32) -> [f32; 3] {
     [r / norm, g / norm, b / norm]
 }
 
+/// `(temp, tint)` whose gains turn the sampled linear color neutral gray.
+pub fn solve_white_balance(rgb: [f32; 3]) -> (f32, f32) {
+    let [r, g, b] = rgb.map(|v| if v.is_finite() { v.max(1e-5) } else { 1e-5 });
+    let t = (b / r).log2().clamp(-1.0, 1.0);
+    let m = (((g / r).log2() - 0.45 * t) / 0.54).clamp(-1.0, 1.0);
+    (t * 100.0, m * 100.0)
+}
+
 /// Smooth raised-cosine angular weight between two hues in degrees, zero outside `half_width`.
 #[inline]
 pub fn hue_band_weight(hue_deg: f32, center_deg: f32, half_width_deg: f32) -> f32 {
@@ -130,6 +138,51 @@ pub fn hue_band_weight(hue_deg: f32, center_deg: f32, half_width_deg: f32) -> f3
     } else {
         0.5 * (1.0 + ((diff / half_width_deg) * (TAU * 0.5)).cos())
     }
+}
+
+/// Converts HSV (`hue_deg` in `[0, 360)`, `sat` and `val` in `[0, 1]`) to sRGB `[0, 1]`.
+#[inline]
+pub fn hsv_to_srgb(hue_deg: f32, sat: f32, val: f32) -> [f32; 3] {
+    let h = hue_deg.rem_euclid(360.0) / 60.0;
+    let s = sat.clamp(0.0, 1.0);
+    let v = val.clamp(0.0, 1.0);
+    let c = v * s;
+    let x = c * (1.0 - (h % 2.0 - 1.0).abs());
+    let m = v - c;
+    let (r, g, b) = if h < 1.0 {
+        (c, x, 0.0)
+    } else if h < 2.0 {
+        (x, c, 0.0)
+    } else if h < 3.0 {
+        (0.0, c, x)
+    } else if h < 4.0 {
+        (0.0, x, c)
+    } else if h < 5.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    [r + m, g + m, b + m]
+}
+
+/// Converts a Lightroom-style color wheel `(hue_deg, sat 0..100)` into a perceptual Oklab `(a, b)` tint vector.
+#[inline]
+pub fn grading_wheel_to_oklab_ab(hue_deg: f32, sat_100: f32) -> [f32; 2] {
+    let s = (sat_100 / 100.0).clamp(0.0, 1.0);
+    if s <= 1e-5 {
+        return [0.0, 0.0];
+    }
+    let srgb = hsv_to_srgb(hue_deg, 1.0, 0.85);
+    let lin = [
+        srgb_to_linear(srgb[0]),
+        srgb_to_linear(srgb[1]),
+        srgb_to_linear(srgb[2]),
+    ];
+    let lab = linear_srgb_to_oklab(lin);
+    let len = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt().max(1e-5);
+    // Normalize unit direction in Oklab chroma plane, scaled smoothly by wheel saturation.
+    let strength = s * 0.135;
+    [(lab[1] / len) * strength, (lab[2] / len) * strength]
 }
 
 #[cfg(test)]
@@ -175,6 +228,18 @@ mod tests {
         let warm = white_balance_gains(45.0, -20.0);
         assert!((linear_luma(warm) - 1.0).abs() < 1e-5);
         assert!(warm[0] > warm[2]);
+    }
+
+    #[test]
+    fn eyedropper_turns_a_cast_gray_card_neutral() {
+        for card in [[0.24, 0.18, 0.12], [0.14, 0.19, 0.22], [0.2, 0.16, 0.2]] {
+            let (temp, tint) = solve_white_balance(card);
+            let gains = white_balance_gains(temp, tint);
+            let out: [f32; 3] = std::array::from_fn(|i| card[i] * gains[i]);
+            assert!((out[0] / out[1] - 1.0).abs() < 1e-3, "{card:?} -> {out:?}");
+            assert!((out[2] / out[1] - 1.0).abs() < 1e-3, "{card:?} -> {out:?}");
+        }
+        assert_eq!(solve_white_balance([0.18; 3]), (0.0, 0.0));
     }
 
     #[test]

@@ -13,9 +13,13 @@ enki-core = { path = "../enki-core" }
 image-webp.workspace = true
 jpeg-encoder.workspace = true
 kamadak-exif.workspace = true
+moxcms.workspace = true
 png.workspace = true
+rawler.workspace = true
+rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tiff.workspace = true
 zune-jpeg.workspace = true
 
 [lints]

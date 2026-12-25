@@ -67,6 +67,21 @@ impl UndoStack {
         }
     }
 
+    /// Abandons the open transaction, restoring the state it started from.
+    pub fn rollback(&mut self, current: &mut EditRecipe) -> bool {
+        match self.pending_before.take() {
+            Some(before) => {
+                *current = before;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.pending_before.is_some()
+    }
+
     pub fn undo(&mut self, current: &mut EditRecipe) -> bool {
         self.pending_before = None;
         let Some(prev) = self.past.pop() else {

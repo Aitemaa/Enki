@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Enki Darkroom
+GenericName=Photo Editor
+Comment=Instant native non-destructive photo editor
+Exec=enki %F
+Icon=enki
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;Photography;
+MimeType=image/jpeg;image/png;image/webp;image/tiff;image/x-dcraw;image/x-adobe-dng;image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-nikon-nrw;image/x-sony-arw;image/x-sony-sr2;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;image/x-pentax-pef;image/x-samsung-srw;
+StartupNotify=false
+StartupWMClass=enki
+Keywords=photo;raw;editor;darkroom;lightroom;color;grading;lut;enki;

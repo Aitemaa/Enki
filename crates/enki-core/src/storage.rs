@@ -25,14 +25,14 @@ pub fn user_store_recipe_path(data_dir: &Path, content_key: &str) -> PathBuf {
     data_dir.join("edits").join(format!("{content_key}.json"))
 }
 
-/// Computes a fast deterministic 64-bit FNV-1a content key from file length + header bytes.
-pub fn content_key(file_len: u64, head_bytes: &[u8]) -> String {
+/// Computes a fast deterministic 64-bit FNV-1a content key from file length + sampled bytes.
+pub fn content_key(file_len: u64, key_bytes: &[u8]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for b in file_len.to_le_bytes() {
         hash ^= b as u64;
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    for &b in head_bytes.iter().take(65_536) {
+    for &b in key_bytes.iter() {
         hash ^= b as u64;
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }

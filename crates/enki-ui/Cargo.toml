@@ -13,6 +13,7 @@ ab_glyph.workspace = true
 enki-codec = { path = "../enki-codec" }
 enki-core = { path = "../enki-core" }
 enki-engine = { path = "../enki-engine" }
+rayon.workspace = true
 tiny-skia.workspace = true
 
 [lints]

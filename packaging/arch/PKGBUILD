@@ -1,0 +1,29 @@
+# Maintainer: Ignatius Karel <https://github.com/Aitemaa/Enki>
+pkgname=enki
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Enki Darkroom: instant native non-destructive photo editor"
+arch=('x86_64')
+url="https://github.com/Aitemaa/Enki"
+license=('MIT')
+depends=('glibc' 'gcc-libs')
+optdepends=(
+    'zenity: file dialogs'
+    'kdialog: file dialogs on KDE Plasma'
+)
+makedepends=('rust' 'cargo')
+source=()
+
+build() {
+    cd "$startdir/../.."
+    cargo build --release -p enki-app --locked
+}
+
+package() {
+    cd "$startdir/../.."
+    install -Dm755 "target/release/enki" "$pkgdir/usr/bin/enki"
+    install -Dm644 "packaging/linux/enki.desktop" "$pkgdir/usr/share/applications/enki.desktop"
+    install -Dm644 "assets/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/enki.svg"
+    install -Dm644 "packaging/niri/enki.kdl" "$pkgdir/usr/share/doc/enki/niri-enki.kdl"
+    install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

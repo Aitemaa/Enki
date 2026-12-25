@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20Wayland-262626?style=flat-square&labelColor=0a0a0a" alt="Platform: Windows 10/11 | Linux Wayland">
   <img src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Win32%20%C2%B7%20Wayland-262626?style=flat-square&labelColor=0a0a0a" alt="Built with Rust · Win32 · Wayland">
-  <img src="https://img.shields.io/badge/version-v0.1.0%20(M1)-e8262d?style=flat-square&labelColor=0a0a0a" alt="Version: v0.1.0 (M1)">
+  <img src="https://img.shields.io/badge/version-v1.0.0-e8262d?style=flat-square&labelColor=0a0a0a" alt="Version: v1.0.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-262626?style=flat-square&labelColor=0a0a0a" alt="License: MIT"></a>
 </p>
 
@@ -15,6 +15,7 @@
   <a href="#footprint">Footprint</a> ·
   <a href="#shortcuts">Shortcuts</a> ·
   <a href="#cli">CLI</a> ·
+  <a href="#installation">Installation</a> ·
   <a href="#building">Building</a> ·
   <a href="docs/PRD.md">PRD</a> ·
   <a href="docs/ROADMAP.md">Roadmap</a>
@@ -22,7 +23,7 @@
 
 ---
 
-Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)** — **1.8 MiB**, 100% pure Rust, zero C dependencies, zero bloat.
+Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)**: camera RAW, curves, color grading, masks, and healing in one **6.6 MiB** pure-Rust binary with zero C dependencies.
 
 **Enki Darkroom** (*formerly Kalab*) is named after **Enki**, the Sumerian god of craft and creation, and represents the **E** in the **K · A · R · E · L · I** native desktop suite alongside [Klio Pad](https://github.com/Aitemaa/Klio), [Argus Snap](https://github.com/Aitemaa/Argus), [Rhea Reel](https://github.com/Aitemaa/Rhea), [Lyra Audio](https://github.com/Aitemaa/Lyra), and [Iris Loupe](https://github.com/Aitemaa/Iris): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
 
@@ -33,87 +34,162 @@ Instant native non-destructive photo editor for **Windows** and **Linux (Wayland
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/color-hsl-light.png" alt="Enki Darkroom Color & 8-Band OkLCh HSL Mixer — Light theme" width="49%">
-  <img src="docs/screenshots/lut-dark.png" alt="Enki Darkroom 3D LUT Profiles — Dark theme with Pre/Post placement and .cube export" width="49%">
+  <img src="docs/screenshots/curves-dark.png" alt="Enki Tone Curves — Monotone cubic RGB point & parametric curves over live histogram" width="49%">
+  <img src="docs/screenshots/grading-light.png" alt="Enki 3-Way Color Grading Wheels — Light theme with Shadows, Midtones, Highlights & Global Oklab wheels" width="49%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/effects-filmstrip-dark.png" alt="Enki Effects & Filmstrip — Post-Crop Vignette, Film Grain, and thumbnail filmstrip with ratings & flags" width="49%">
+  <img src="docs/screenshots/presets-dark.png" alt="Enki Presets & Copy/Paste — Curated starter presets, selective CopyMask, and user presets" width="49%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/color-hsl-light.png" alt="Enki Color & 8-Band OkLCh HSL Mixer — Light theme" width="49%">
+  <img src="docs/screenshots/lut-dark.png" alt="Enki 3D LUT Profiles — Dark theme with Pre/Post placement and .cube export" width="49%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/masking-dark.png" alt="Enki Masking: radial and brush masks with the red overlay and local adjustments" width="49%">
+  <img src="docs/screenshots/export-light.png" alt="Enki Export: format, size, color space, and file name template" width="49%">
 </p>
 
 ## Features
 
-Implemented in **v0.1.0 (M1 — Core Darkroom MVP + HSL & 3D LUTs)**:
+- **Camera RAW:** DNG, CR2, CR3, NEF, NRW, ARW, SR2, RAF, ORF, RW2, PEF, SRW, IIQ, and 3FR through the pure-Rust `rawler` decoder. The camera's embedded preview shows first while the full develop runs. Cameras `rawler` does not know yet open as that preview, with a message.
+- **Photos:** JPEG, PNG, WebP, and 8/16-bit TIFF, with EXIF orientation and embedded ICC profiles applied.
+- **Light and tone curves:** Exposure, Contrast, Highlights, Shadows, Whites, Blacks, one-click Auto, a parametric curve with movable splits, and RGB/R/G/B point curves over the live histogram.
+- **Color:** white balance presets, eyedropper, Kelvin for RAW, Vibrance, Saturation, 8-band color mixer, black and white mix, on-photo targeted adjustment, 3-way and global grading wheels, and Point Color for one sampled color.
+- **Effects and detail:** Texture, Clarity, Dehaze, Vignette, Grain, sharpening with an edge-mask preview (hold `Alt`), luminance and color noise reduction.
+- **Masking:** linear, radial, brush, luminance range, and color range masks combined with add, subtract, intersect, and invert. Each mask has its own light, color, effects, detail, and curve adjustments.
+- **Healing:** Heal and Clone brush strokes with movable source, Size, Feather, and Opacity.
+- **Crop, geometry, and optics:** aspect presets, straighten, rotate, flip, perspective, lens distortion, lens vignette, chromatic aberration, and defringe.
+- **3D LUTs:** `.cube` import (17³ to 65³), before or after your edits, 0 to 200% intensity, four built-in film looks, and saving your current look as a `.cube`.
+- **Presets and versions:** six starter presets, your own `.enki-preset.json` presets with live preview, copy and paste by category, and named versions per photo.
+- **Folder workflow:** filmstrip with star ratings, pick/reject flags, and edit markers. No catalog and no import step.
+- **Export:** JPEG, PNG, WebP, and 8/16-bit TIFF, resized or full size, sRGB or Display P3, with or without EXIF, file name templates, and batch export.
+- **Interop:** edits stay in a per-user store by default, or in `<photo>.enki.json` sidecars. Basic Camera Raw settings import from and export to `.xmp`.
+- **Your originals are never changed.**
+- **Native windows:** Win32 on Windows, pure-Rust Wayland on Linux. No GTK, Qt, WebView, or background process.
 
-- **Scene-referred linear-`f32` engine:** Parallel multi-threaded fused Stage 5 color pipeline with compact `u8` source storage, 1600 px linear `f32` preview proxy, and 960 px fast-drag mip that refines automatically on pointer release.
-- **Light & Tone:** Exposure (`-5..+5 EV`), Contrast (0.18-pivot linear curve), Highlights, Shadows, Whites, Blacks, plus one-click Auto Tone.
-- **Color & 8-Band OkLCh HSL Mixer:** Luminance-preserving White Balance (Temp / Tint), skin-protected Oklab Vibrance, Saturation, per-band **Hue / Saturation / Luminance** across 8 perceptual bands (Red, Orange, Yellow, Green, Aqua, Blue, Purple, Magenta), and one-click **B&W Mix**.
-- **`.cube` 3D LUT Profiles:** Pure-Rust `.cube` parser (17³ / 33³ / 65³) with tetrahedral interpolation, **Profile (Pre)** vs **Look (Post)** placement, `0..200%` Intensity, 4 built-in film profiles (*Kodak Warm*, *Fuji Cool*, *Matte Cinema*, *Noir Mono*), and **Export Edits as 33³ `.cube` LUT**.
-- **Non-Destructive Geometry:** 90° rotate, horizontal/vertical flip, auto-scaled straighten (`-45°..+45°`), aspect-ratio presets (`Original`, `1:1`, `4:3`, `3:2`, `16:9`, `4:5`, `9:16`), and rule-of-thirds overlay.
-- **Darkroom Inspection:** Live 256-bin RGB histogram, shadow/highlight clipping overlay (`J`), instant Before/After toggle (`\`), draggable Split Wipe (`Y`), cursor-anchored zoom (`Fit`, `100%`, `200%`), drag-coalescing Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z`), and non-destructive per-user recipe persistence (`$XDG_DATA_HOME/enki/edits` / `%APPDATA%\enki\edits`).
-- **100% Pure-Rust Native Shells:**
-  - **Linux (CachyOS / Niri):** Pure-Rust `wayrs-client` + `wayrs-protocols` + `rustix` over `$WAYLAND_DISPLAY`, double-buffered `wl_shm` (`memfd`), `xdg-decoration` `ServerSide`, `wp_fractional_scale_v1` + `wp_viewporter`, `wp_cursor_shape_v1`, `poll(2)` 0.0% idle loop, zero GUI `.so` dependencies (`ldd` links only `libc`, `libm`, `libgcc_s`).
-  - **Windows 10/11:** Pure-Rust `windows-sys` Win32 shell, Per-Monitor DPI v2, DWM dark/light caption/border/text styling, `WM_SETTINGCHANGE` live theme sync, `SetDIBitsToDevice`, native Open/Save dialogs, and `WM_DROPFILES`.
+Edits are matched to the photo's content, so moving or renaming a file keeps them, and identical copies share them.
 
-Full specification: [docs/PRD.md](docs/PRD.md) · Upcoming milestones (Tone Curves, 3-Way Grading, Camera RAW, Masking, Healing): [docs/ROADMAP.md](docs/ROADMAP.md).
+Full specification: [docs/PRD.md](docs/PRD.md) · Milestones: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Footprint
 
-Measured on Linux x86_64 (Intel Core i7-1270P, release build `v0.1.0`, real 6 MP `3000×2000` JPEG):
+Measured on Linux x86_64 with the v1.0.0 release build. The laptop (Core i7-1270P) was on battery in power-saver mode, which held the CPU near 1 GHz, so the timings are pessimistic.
 
-| Metric | **Enki Darkroom v0.1.0** | Target / Cap |
+| Metric | **Enki Darkroom v1.0.0** | Budget |
 | :--- | :--- | :--- |
-| **Stripped binary (Linux x64)** | **1.81 MiB** (`1,898,160 bytes`) | ≤ 4.5 MiB target / ≤ 8.0 MiB CI cap |
-| **GUI shared libraries (`ldd`)** | **0** (`libc`, `libm`, `libgcc_s` only) | 0 (`libwayland`/`libX11`/`libgtk`/`libQt`) |
-| **Cold open → first preview (6 MP JPEG)** | **108.0 ms** (`44.5 ms` decode + `40.4 ms` proxy + `23.1 ms` render) | ≤ 150 ms |
-| **RSS with 6 MP photo loaded** | **60.5 MiB** (`49.5 MiB` working buffers) | ≤ 240 MiB |
-| **Fast-drag Stage 5 + 8-band HSL + 3D LUT** | **35.4 ms** (960×640, single-threaded laptop power profile) | 60 FPS target (SIMD pass in M3) |
-| **Full-res 6 MP export (HSL + 3D LUT)** | **367.8 ms** | — |
-| **Bake entire edit to 33³ `.cube` LUT** | **21.5 ms** | — |
-| **Idle CPU / background daemons** | **0.0% / 0** (`poll(2)` / `GetMessageW`) | 0.0% / 0 |
+| **Binary (Linux x64, with RAW)** | **6.59 MiB** (`6,912,480 bytes`) | 6.5 MiB target / 8.0 MiB CI cap |
+| **Shared libraries (`ldd`)** | `libc`, `libm`, `libgcc_s` only | No GUI libraries |
+| **RAM, empty window** | **20 MB** | ≤ 24 MB |
+| **RAM, 24 MP JPEG open** | **145 MB** (**240 MB** with the next photo preloaded) | ≤ 240 MB |
+| **Idle CPU** | **0%** | 0% |
+| **12 MP JPEG: decode, proxy, first render** | **223 ms** at ~1 GHz | ≤ 150 ms |
+| **24 MP JPEG: decode, proxy, first render** | **333 ms** at ~1 GHz | |
+| **12 MP Canon CR3: full develop** | **1.1 s** at ~1 GHz | |
+| **24 MP export** | **1.2 s** unedited, **3.2 s** with a full preset, at ~1 GHz | ≤ 1.5 s |
+| **Slider drag, every color stage active** | **59 ms** at ~1 GHz | ≤ 16 ms |
+| **Slider drag, plus Clarity, Dehaze, and sharpening** | **63 ms** at ~1 GHz | ≤ 25 ms |
+
+Run `enki --bench-startup <photo>` and `enki --bench-pipeline <photo>` for your own numbers. Opening a folder of large photos uses more memory for a few seconds while thumbnails are made.
 
 ## Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl+O` | Open photo (JPEG, PNG, WebP) |
-| `Ctrl+E` | Export edited photo (JPEG / PNG) |
-| `Ctrl+L` | Load external `.cube` 3D LUT |
-| `\` | Hold / toggle Before & After |
-| `Y` | Toggle draggable Split Before/After wipe |
-| `J` | Toggle Shadow / Highlight clipping overlay |
-| `C` | Crop & Straighten panel |
-| `R` / `H` | Rotate 90° CW / Flip Horizontal |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo (slider drags coalesce into one step) |
-| `0` / `1` / `+` / `-` | Zoom Fit / 100% / Zoom In / Zoom Out |
-| `Tab` | Toggle Inspector & Tool Rail (zen canvas) |
-| `Left` / `Right` | Previous / Next photo in folder |
-| `Double-click slider` | Reset slider to default (`Shift`+drag for 4× fine control) |
-| `?` | Toggle keyboard shortcuts overlay |
+| `Ctrl+O` / `O` | Open photo |
+| `Ctrl+Shift+O` | Open folder |
+| `Ctrl+Shift+E` | Export |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Shift+Z` | Redo |
+| `Shift+R` | Reset all edits |
+| `Ctrl+Shift+C` / `V` | Copy / paste edits |
+| `\` | Hold or tap for the original |
+| `Y` | Split before / after |
+| `J` | Clipping warning |
+| `Z` | Fit / 100% |
+| `Ctrl+0` / `Ctrl+1` | Fit / 100% |
+| `Ctrl +` / `Ctrl -` | Zoom in / out |
+| `Space + drag` | Pan |
+| `B` | Canvas background |
+| `C` | Crop and straighten |
+| `Enter` / `Esc` | Apply / cancel crop |
+| `M` | Masking |
+| `O` / `Shift+O` | Mask overlay / mask only |
+| `H` | Healing |
+| `[` / `]` | Brush size |
+| `Shift+[` / `Shift+]` | Brush feather |
+| `Delete` | Remove mask, spot, or curve point |
+| `W` | White balance picker |
+| `L` | LUT panel |
+| `Left` / `Right` | Previous / next photo |
+| `1 to 5` / `0` | Star rating / clear |
+| `P` / `X` / `U` | Pick / reject / unflag |
+| `F` | Filmstrip |
+| `Tab` | Inspector |
+| `?` | This list |
+| `Esc` / `Ctrl+W` | Close tool / close window |
+| Double-click a slider or its label | Reset it |
+| `Shift` + drag | Fine slider control (keeps the hue on a color wheel) |
 
 ## CLI
 
-```bash
-enki [PATH]                                  # Open image or folder in native GUI
-enki --version                               # Print version
-enki --bench-startup <image|demo>            # JSON decode, proxy, first-preview & RSS timings
-enki --bench-pipeline <image|demo> [--lut f] # JSON Stage 5 + HSL + 3D LUT + export + LUT bake timings
-enki --screenshot <image|demo> <out.png>     # Offscreen deterministic UI render
-      [--panel light|color|lut|crop|auto] [--light] [--split]
-      [--preset editorial|cinematic] [--lut-builtin warm|cool|matte|noir]
-enki --export <image|demo> -o <out>          # Headless batch/CLI export
-      [--recipe f.json] [--lut f.cube] [--lut-intensity 100] [--quality 92]
+```text
+Usage:
+  enki [PATH...]                        Open photos or a folder
+  enki --version
+  enki --export <photo|demo> -o <file>  Export one photo with its saved edits
+      [--recipe <file>] [export options]
+  enki --batch-export <folder> -o <folder>
+      [--picked-only] [--name <template>] [export options]
+  enki --screenshot <photo|demo> <out.png>
+      [--panel auto|crop|light|curve|color|point|grading|lut|effects|detail|optics|masking|heal|presets|versions|export|shortcuts]
+      [--light|--dark] [--split] [--filmstrip] [--actual-size]
+      [--preset <name|file>] [--lut <file>] [--lut-builtin warm|cool|matte|noir]
+      [--width <px>] [--height <px>] [--scale <n>]
+  enki --bench-startup <photo|demo>     Load timings and memory as JSON
+  enki --bench-pipeline <photo|demo>    Render timings as JSON
+      [--preset <name|file>] [--lut <file>]
+
+Export options:
+  --format jpg|png|webp|tiff   --quality 50..100   --long-edge <px>
+  --16bit   --p3   --strip-exif   --preset <name|file>
+  --lut <file.cube>   --lut-intensity 0..200
+
+Name templates may use {name} {seq} {w} {h} {rating}.
 ```
+
+`demo` works in place of a photo. On Linux, `ENKI_THEME=dark` or `ENKI_THEME=light` overrides the detected theme.
 
 ## Architecture
 
 | Crate | Role |
 | :--- | :--- |
-| [`crates/enki-core`](crates/enki-core) | Zero-dependency domain model (`EditRecipe`, `Lut3D` `.cube` parser/tetrahedral sampler/writer, `Palette::DARK`/`LIGHT`, linear sRGB / Oklab / OkLCh math, `UndoStack`, `Viewport`, storage policy) |
-| [`crates/enki-codec`](crates/enki-codec) | Pure-Rust decode/encode (`zune-jpeg`, `png`, `image-webp`, `jpeg-encoder`, `kamadak-exif`), recipe JSON & `.cube` I/O |
-| [`crates/enki-engine`](crates/enki-engine) | Parallel scene-referred linear-`f32` pipeline (Light, Color, 8-band HSL, 3D LUT, Geometry, Histogram, Clipping, Export, 33³ `.cube` bake) |
-| [`crates/enki-ui`](crates/enki-ui) | Shared pure-Rust darkroom layout, `tiny-skia` vector widgets, `ab_glyph` Archivo text renderer, pointer/keyboard controller |
+| [`crates/enki-core`](crates/enki-core) | Zero-dependency domain model (edit recipe, masks and heals, tone curve splines, presets, `.cube` LUTs, palette, color math, undo history, viewport, storage policy) |
+| [`crates/enki-codec`](crates/enki-codec) | Camera RAW (`rawler`), JPEG, PNG, WebP, and TIFF decode and encode, EXIF and ICC, thumbnails, edit records, sidecars, `.xmp`, presets, and `.cube` files |
+| [`crates/enki-engine`](crates/enki-engine) | Linear-`f32` pipeline: optics, geometry, healing, noise reduction, tone and color with AVX2/FMA paths, local effects, masks, sharpening, finishing, histogram, and export |
+| [`crates/enki-ui`](crates/enki-ui) | Shared interface drawn with `tiny-skia` and `ab_glyph`: panels, on-photo tools, filmstrip, dialogs, input, and background jobs |
 | [`crates/enki-app`](crates/enki-app) | Native Windows (Win32) & Linux (Wayland/Niri) window shells and CLI |
+
+## Installation
+
+**Windows 10/11:** run `enki-<version>-windows-x64-setup.exe` (per user, no administrator prompt) or unpack the portable zip.
+
+**Linux (Wayland):** needs glibc 2.36 or newer, plus `zenity` or `kdialog` for file dialogs. From the release tarball or a clone:
+
+```bash
+./packaging/linux/install.sh        # ~/.local/bin/enki, menu entry, icon
+```
+
+On Arch and CachyOS, run `makepkg -si` in `packaging/arch`. For Niri, include [`packaging/niri/enki.kdl`](packaging/niri/enki.kdl) in your config.
+
+Any app can hand a photo over with `enki <path>`.
 
 ## Building
 
-Requires Rust 1.88+ (edition 2024). Zero external C/system dev headers required.
+Requires Rust 1.89+ (edition 2024). No C compiler or system headers are needed on Linux.
 
 ```bash
 cargo test --workspace
@@ -124,4 +200,5 @@ cargo build --release -p enki-app   # → target/release/enki(.exe)
 ## Credits & License
 
 - **License:** MIT — Ignatius Karel. See [LICENSE](LICENSE).
+- **Camera RAW:** [rawler](https://github.com/dnglab/dnglab) by the dnglab project, licensed under LGPL-2.1 and linked into the binary.
 - **Typography:** Embedded subset of [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, licensed under the SIL Open Font License 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
