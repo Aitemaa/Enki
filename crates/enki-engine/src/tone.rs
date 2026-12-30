@@ -136,7 +136,7 @@ pub struct Tone<'a> {
     sat_or_hue: bool,
     points: Vec<PointShift>,
     grading: Option<Grading>,
-    lut: Option<(&'a Lut3D, LutPlacement, f32)>,
+    lut: Option<(Cube<'a>, LutPlacement, f32)>,
     airlight: [f32; 3],
     sharpen_limit: f32,
 }
@@ -267,7 +267,7 @@ impl<'a> Tone<'a> {
             grading,
             lut: lut
                 .filter(|_| strength > 1e-4)
-                .map(|l| (l, recipe.lut.placement, strength)),
+                .map(|l| (Cube::new(l), recipe.lut.placement, strength)),
             airlight,
             sharpen_limit: (1.0 - recipe.detail.sharpen_detail / 100.0) * 14.0,
             base,
@@ -376,8 +376,8 @@ impl<'a> Tone<'a> {
             }
         }
 
-        if let Some((lut, LutPlacement::Profile, k)) = self.lut {
-            apply_lut(c, lut, k);
+        if let Some((lut, LutPlacement::Profile, k)) = &self.lut {
+            apply_lut(c, lut, *k);
         }
 
         if self.gain && self.masks.is_empty() {
@@ -456,8 +456,8 @@ impl<'a> Tone<'a> {
             self.color_stage(c, &p, point_src.as_ref());
         }
 
-        if let Some((lut, LutPlacement::Look, k)) = self.lut {
-            apply_lut(c, lut, k);
+        if let Some((lut, LutPlacement::Look, k)) = &self.lut {
+            apply_lut(c, lut, *k);
         }
     }
 
@@ -614,24 +614,90 @@ fn curve_lane(lane: &mut Lane, lut: &[f32; 1025], alpha: Option<&Lane>) {
     }
 }
 
+/// Borrowed 3D LUT with its lookup constants resolved.
+struct Cube<'a> {
+    data: &'a [[f32; 3]],
+    min: [f32; 3],
+    scale: [f32; 3],
+    top: f32,
+    size: u32,
+}
+
+impl<'a> Cube<'a> {
+    fn new(lut: &'a Lut3D) -> Self {
+        let top = (lut.size - 1) as f32;
+        Self {
+            data: &lut.data,
+            min: lut.domain_min,
+            scale: std::array::from_fn(|c| top / (lut.domain_max[c] - lut.domain_min[c])),
+            top,
+            size: lut.size as u32,
+        }
+    }
+
+    /// Tetrahedral interpolation: walks from the cell origin to its far corner, largest axis first.
+    #[inline(always)]
+    fn sample(&self, rgb: [&Lane; 3]) -> [Lane; 3] {
+        let (sg, sb) = (self.size, self.size * self.size);
+        let mut cell = [[0u32; N]; 3];
+        let mut frac = [[0.0; N]; 3];
+        for c in 0..3 {
+            for i in 0..N {
+                let v = (rgb[c][i] - self.min[c]) * self.scale[c];
+                let v = fmin(fmax(v, 0.0), self.top);
+                let (k, kf) = floor_pos(v);
+                cell[c][i] = k.min(self.size - 2);
+                frac[c][i] = v - fmin(kf, self.top - 1.0);
+            }
+        }
+        let mut at = [[0u32; N]; 4];
+        let mut weight = [[0.0; N]; 4];
+        for i in 0..N {
+            let (r, g, b) = (frac[0][i], frac[1][i], frac[2][i]);
+            let hi = fmax(fmax(r, g), b);
+            let lo = fmin(fmin(r, g), b);
+            let mid = fmax(fmin(r, g), fmin(fmax(r, g), b));
+            let gb = if g >= b { sg } else { sb };
+            let first = if (r >= g) & (r >= b) { 1 } else { gb };
+            let rg = if g <= r { sg } else { 1 };
+            let last = if (b <= r) & (b <= g) { sb } else { rg };
+            let near = cell[0][i] + cell[1][i] * sg + cell[2][i] * sb;
+            let far = near + 1 + sg + sb;
+            at[0][i] = near;
+            at[1][i] = near + first;
+            at[2][i] = far - last;
+            at[3][i] = far;
+            weight[0][i] = 1.0 - hi;
+            weight[1][i] = hi - mid;
+            weight[2][i] = mid - lo;
+            weight[3][i] = lo;
+        }
+        let mut out = [[0.0; N]; 3];
+        for (at, weight) in at.iter().zip(&weight) {
+            for i in 0..N {
+                let p = self.data[at[i] as usize];
+                out[0][i] += p[0] * weight[i];
+                out[1][i] += p[1] * weight[i];
+                out[2][i] += p[2] * weight[i];
+            }
+        }
+        out
+    }
+}
+
 #[inline(always)]
-fn apply_lut(c: &mut Chunk, lut: &Lut3D, k: f32) {
-    for i in 0..N {
-        c.r[i] = srgb_encode(c.r[i]);
-        c.g[i] = srgb_encode(c.g[i]);
-        c.b[i] = srgb_encode(c.b[i]);
+fn apply_lut(c: &mut Chunk, lut: &Cube<'_>, k: f32) {
+    let mut lanes = [&mut c.r, &mut c.g, &mut c.b];
+    for lane in &mut lanes {
+        for i in 0..N {
+            lane[i] = srgb_encode(lane[i]);
+        }
     }
-    for i in 0..N {
-        let s = [c.r[i], c.g[i], c.b[i]];
-        let g = lut.sample_tetrahedral(s);
-        c.r[i] = s[0] + (g[0] - s[0]) * k;
-        c.g[i] = s[1] + (g[1] - s[1]) * k;
-        c.b[i] = s[2] + (g[2] - s[2]) * k;
-    }
-    for i in 0..N {
-        c.r[i] = srgb_decode(c.r[i]);
-        c.g[i] = srgb_decode(c.g[i]);
-        c.b[i] = srgb_decode(c.b[i]);
+    let graded = lut.sample([&*lanes[0], &*lanes[1], &*lanes[2]]);
+    for (lane, graded) in lanes.into_iter().zip(&graded) {
+        for i in 0..N {
+            lane[i] = srgb_decode(lane[i] + (graded[i] - lane[i]) * k);
+        }
     }
 }
 
@@ -682,4 +748,38 @@ fn grading(recipe: &EditRecipe) -> Option<Grading> {
         inv_hi: 1.0 / (hi1 - hi0).max(1e-3),
         inv_mid: 1.0 / (spread * 1.15).max(0.15),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use enki_core::lut::BuiltinLut;
+
+    #[test]
+    fn lane_lut_sampling_matches_the_reference_sampler() {
+        let mut wide = Lut3D::from_fn("Wide", 5, |[r, g, b]| [g * b, (r - b).abs(), r * r]);
+        wide.domain_min = [-0.5, 0.0, 0.1];
+        wide.domain_max = [1.5, 0.8, 2.0];
+        let tiny = Lut3D::from_fn("Tiny", 2, |[r, g, b]| [b, r, g]);
+        let steps = [-0.2, 0.0, 0.03, 0.25, 0.4999, 0.5, 0.77, 0.9999, 1.0, 1.3];
+        let points: Vec<[f32; 3]> = (0..1000)
+            .map(|i| [steps[i % 10], steps[i / 10 % 10], steps[i / 100]])
+            .collect();
+        for lut in [&Lut3D::builtin(BuiltinLut::KodakWarm), &wide, &tiny] {
+            let cube = Cube::new(lut);
+            for part in points.chunks(N) {
+                let lane = |c: usize| -> Lane {
+                    std::array::from_fn(|i| part.get(i).map_or(0.0, |p| p[c]))
+                };
+                let out = cube.sample([&lane(0), &lane(1), &lane(2)]);
+                for (i, &p) in part.iter().enumerate() {
+                    let want = lut.sample_tetrahedral(p);
+                    for c in 0..3 {
+                        let got = out[c][i];
+                        assert!((got - want[c]).abs() < 2e-6, "{p:?}: {got} vs {want:?}");
+                    }
+                }
+            }
+        }
+    }
 }

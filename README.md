@@ -23,7 +23,7 @@
 
 ---
 
-Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)**: camera RAW, curves, color grading, masks, and healing in one **6.6 MiB** pure-Rust binary with zero C dependencies.
+Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)**: camera RAW, curves, color grading, masks, and healing in one **6.7 MiB** pure-Rust binary with zero C dependencies.
 
 **Enki Darkroom** (*formerly Kalab*) is named after **Enki**, the Sumerian god of craft and creation, and represents the **E** in the **K · A · R · E · L · I** native desktop suite alongside [Klio Pad](https://github.com/Aitemaa/Klio), [Argus Snap](https://github.com/Aitemaa/Argus), [Rhea Reel](https://github.com/Aitemaa/Rhea), [Lyra Audio](https://github.com/Aitemaa/Lyra), and [Iris Loupe](https://github.com/Aitemaa/Iris): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
 
@@ -77,11 +77,11 @@ Full specification: [docs/PRD.md](docs/PRD.md) · Milestones: [docs/ROADMAP.md](
 
 ## Footprint
 
-Measured on Linux x86_64 with the v1.0.0 release build. The laptop (Core i7-1270P) was on battery in power-saver mode, which held the CPU near 1 GHz, so the timings are pessimistic.
+Measured on Linux x86_64 with the v1.0.0 release build. The laptop (Core i7-1270P) was in power-saver mode, which held the CPU near 1 GHz, so the timings are pessimistic.
 
 | Metric | **Enki Darkroom v1.0.0** | Budget |
 | :--- | :--- | :--- |
-| **Binary (Linux x64, with RAW)** | **6.59 MiB** (`6,912,480 bytes`) | 6.5 MiB target / 8.0 MiB CI cap |
+| **Binary (Linux x64, with RAW)** | **6.71 MiB** (`7,040,296 bytes`) | 6.5 MiB target / 8.0 MiB CI cap |
 | **Shared libraries (`ldd`)** | `libc`, `libm`, `libgcc_s` only | No GUI libraries |
 | **RAM, empty window** | **20 MB** | ≤ 24 MB |
 | **RAM, 24 MP JPEG open** | **145 MB** (**240 MB** with the next photo preloaded) | ≤ 240 MB |
@@ -89,9 +89,9 @@ Measured on Linux x86_64 with the v1.0.0 release build. The laptop (Core i7-1270
 | **12 MP JPEG: decode, proxy, first render** | **223 ms** at ~1 GHz | ≤ 150 ms |
 | **24 MP JPEG: decode, proxy, first render** | **333 ms** at ~1 GHz | |
 | **12 MP Canon CR3: full develop** | **1.1 s** at ~1 GHz | |
-| **24 MP export** | **1.2 s** unedited, **3.2 s** with a full preset, at ~1 GHz | ≤ 1.5 s |
-| **Slider drag, every color stage active** | **59 ms** at ~1 GHz | ≤ 16 ms |
-| **Slider drag, plus Clarity, Dehaze, and sharpening** | **63 ms** at ~1 GHz | ≤ 25 ms |
+| **24 MP export** | **0.8 s** unedited, **1.5 s** with a full preset, at ~1 GHz | ≤ 1.5 s |
+| **Slider drag, every color stage active** | **11 ms** at ~1 GHz | ≤ 16 ms |
+| **Slider drag, plus Clarity, Dehaze, and sharpening** | **11 ms** at ~1 GHz | ≤ 25 ms |
 
 Run `enki --bench-startup <photo>` and `enki --bench-pipeline <photo>` for your own numbers. Opening a folder of large photos uses more memory for a few seconds while thumbnails are made.
 

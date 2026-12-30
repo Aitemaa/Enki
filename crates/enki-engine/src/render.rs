@@ -1,5 +1,7 @@
 //! Tile renderer shared by the interactive preview, the zoomed detail view, and export.
 
+use std::ops::Range;
+
 use enki_core::local::{Mask, MaskComponent, OpticsParams};
 use enki_core::lut::Lut3D;
 use enki_core::recipe::{CropRect, EditRecipe};
@@ -16,6 +18,8 @@ use crate::tone::{Chunk, Lane, N, Needs, Tone};
 use crate::{Histogram256, RenderFlags, RenderedFrame};
 
 const TILE_W: usize = 768;
+/// Rows shaded per task when the base stage is ready; must divide `Job::band_rows`.
+const STRIP_ROWS: usize = 16;
 
 /// Everything the base stage depends on; equal keys mean cached tiles are reusable.
 #[derive(Debug, Clone, PartialEq)]
@@ -417,13 +421,19 @@ impl<'a> Job<'a> {
         (sharp, edge)
     }
 
-    /// Evaluates a tile, handing encoded chunks to `sink(y, x, chunk, len, view)`.
-    fn shade(&self, tile: Rect, base: Option<&Base>, mut sink: impl FnMut(&Shaded<'_>)) {
+    /// Evaluates `rows` of a tile, handing encoded chunks to `sink`.
+    fn shade(
+        &self,
+        tile: Rect,
+        rows: Range<usize>,
+        base: Option<&Base>,
+        mut sink: impl FnMut(&Shaded<'_>),
+    ) {
         let mut c = Chunk::new(self.masks.len());
         let (lw, _) = self.level.dims();
         let w = tile.w();
         let mut u: Lane = [0.0; N];
-        for y in tile.y0..tile.y1 {
+        for y in rows {
             let v = (y as f32 + 0.5) / self.out[1] as f32;
             let row = (y - tile.y0) * w;
             for x in (tile.x0..tile.x1).step_by(N) {
@@ -506,14 +516,21 @@ impl<'a> Job<'a> {
         let (w, h) = (rect.w(), rect.h());
         let rows = self.band_rows();
         let tiles = self.tiles(rect, rows);
+        let strip = if cached.is_some() || !self.needs_base() {
+            STRIP_ROWS
+        } else {
+            rows
+        };
         let mut rgba = vec![0u8; w * h * 4];
         let histogram = rgba
-            .par_chunks_mut(rows * w * 4)
-            .zip(tiles.par_iter())
+            .par_chunks_mut(strip * w * 4)
             .enumerate()
-            .map(|(bi, (out, band))| {
+            .map(|(si, out)| {
                 let mut hist = Histogram256::default();
-                for (ti, &t) in band.iter().enumerate() {
+                let bi = si * strip / rows;
+                let y0 = rect.y0 + si * strip;
+                let y1 = (y0 + strip).min(rect.y1);
+                for (ti, &t) in tiles[bi].iter().enumerate() {
                     let built;
                     let base = match cached {
                         Some(c) => Some(&c[bi][ti]),
@@ -523,8 +540,8 @@ impl<'a> Job<'a> {
                         }
                         None => None,
                     };
-                    self.shade(t, base, |s| {
-                        let o = ((s.y - t.y0) * w + s.x - rect.x0) * 4;
+                    self.shade(t, y0..y1, base, |s| {
+                        let o = ((s.y - y0) * w + s.x - rect.x0) * 4;
                         write_rgba(s, &mut out[o..o + s.n * 4], &mut hist, flags);
                     });
                 }
@@ -1034,7 +1051,7 @@ fn export_rows<T: Send>(
             };
             for t in job.tiles(rect, rect.h()).iter().flatten() {
                 let built = job.needs_base().then(|| job.build(*t));
-                job.shade(*t, built.as_ref(), |s| {
+                job.shade(*t, t.y0..t.y1, built.as_ref(), |s| {
                     if resize {
                         let o = (s.y - from) * jw + s.x;
                         for (i, p) in linear[o..o + s.n].iter_mut().enumerate() {

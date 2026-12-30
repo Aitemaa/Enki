@@ -20,8 +20,8 @@
 
 - Run the app and the installer on Windows 10/11. The Windows shell is only type-checked and linted from Linux so far.
 - Run `ci.yml` and `release.yml` once on GitHub.
-- Measure the slider, export, and startup budgets at normal CPU speed. The README numbers come from a power-capped laptop.
-- The binary is 6.59 MiB against the 6.5 MiB target (8 MiB cap).
+- Measure the startup budgets at normal CPU speed. The slider budgets are already met on a power-capped laptop.
+- The binary is 6.71 MiB against the 6.5 MiB target (8 MiB cap).
 - Compare against Darktable and the Windows incumbents on the same hardware.
 - Newer cameras depend on `rawler`: Sony A7 V, Panasonic FZ83, and Samsung EK-GN120 samples open as the embedded preview only.
 

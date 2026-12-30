@@ -664,15 +664,21 @@ fn resized_export_averages_fine_detail_instead_of_aliasing() {
 fn stage_timings() {
     let mut img = image(6000, 4000);
     let mut c = Chunk::new(0);
-    for (name, r) in [
-        ("exposure", {
-            let mut r = EditRecipe::default();
-            r.light.exposure = 0.3;
-            r
-        }),
-        ("full", edited()),
+    let film = Lut3D::builtin(BuiltinLut::KodakWarm);
+    for (name, r, lut) in [
+        (
+            "exposure",
+            {
+                let mut r = EditRecipe::default();
+                r.light.exposure = 0.3;
+                r
+            },
+            None,
+        ),
+        ("full", edited(), None),
+        ("full + LUT", edited(), Some(&film)),
     ] {
-        let tone = Tone::new(&r, &[], None, [1.0; 3]);
+        let tone = Tone::new(&r, &[], lut, [1.0; 3]);
         let fin = effects::Finish::new(&r.effects, 100, 100, OutputGamut::Srgb);
         let mut best = [f64::MAX; 2];
         for _ in 0..200 {
@@ -706,14 +712,18 @@ fn stage_timings() {
     let mut cache = RenderCache::default();
     let mut simple = EditRecipe::default();
     simple.light.exposure = 0.3;
-    for (name, r) in [("exposure", simple.clone()), ("full edit", edited())] {
+    for (name, r, lut) in [
+        ("exposure", simple.clone(), None),
+        ("full edit", edited(), None),
+        ("full edit + LUT", edited(), Some(&film)),
+    ] {
         for fast_drag in [true, false] {
             let flags = RenderFlags {
                 fast_drag,
                 ..Default::default()
             };
             time(&format!("{name} drag fast={fast_drag}"), &mut || {
-                render_preview(&mut img, &r, None, flags, &mut cache);
+                render_preview(&mut img, &r, lut, flags, &mut cache);
             });
         }
     }
