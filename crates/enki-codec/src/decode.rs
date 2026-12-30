@@ -62,7 +62,10 @@ pub fn decode_bytes(bytes: &[u8], format: ImageFormat) -> Result<DecodedImage, S
     guarded(|| {
         let mut meta = metadata::read(bytes);
         let (w, h, pixels, profile) = match format {
-            ImageFormat::Jpeg => jpeg(bytes)?,
+            ImageFormat::Jpeg => {
+                meta.incomplete = jpeg_is_cut_off(bytes);
+                jpeg(bytes)?
+            }
             ImageFormat::Png => png(bytes)?,
             ImageFormat::WebP => webp(bytes)?,
             _ => tiff(bytes, &mut meta)?,
@@ -116,12 +119,51 @@ pub(crate) fn check_size(w: u64, h: u64) -> Result<(), String> {
 
 type Raster = (u32, u32, SourcePixels, Option<Vec<u8>>);
 
-fn jpeg(bytes: &[u8]) -> Result<Raster, String> {
-    let options = DecoderOptions::default()
+fn jpeg_options() -> DecoderOptions {
+    DecoderOptions::default()
         .jpeg_set_out_colorspace(ColorSpace::RGB)
         .set_max_width(65_535)
-        .set_max_height(65_535);
-    let mut dec = JpegDecoder::new_with_options(Cursor::new(bytes), options);
+        .set_max_height(65_535)
+}
+
+/// Whether the main image reaches its end marker; embedded thumbnails do not count.
+fn jpeg_has_end(bytes: &[u8]) -> bool {
+    if bytes.ends_with(&[0xFF, 0xD9]) {
+        return true;
+    }
+    let mut at = 2;
+    while let Some(skip) = bytes
+        .get(at..)
+        .and_then(|b| b.iter().position(|&v| v == 0xFF))
+    {
+        at += skip;
+        at += match bytes.get(at + 1) {
+            Some(0xD9) => return true,
+            Some(0xFF) => 1,
+            Some(0x00 | 0x01 | 0xD0..=0xD7) => 2,
+            _ => match bytes.get(at + 2..at + 4) {
+                Some(n) => 2 + u16::from_be_bytes([n[0], n[1]]) as usize,
+                None => return false,
+            },
+        };
+    }
+    false
+}
+
+/// Some writers omit the end marker, so only files that also lack pixel data count as cut off.
+fn jpeg_is_cut_off(bytes: &[u8]) -> bool {
+    if jpeg_has_end(bytes) {
+        return false;
+    }
+    let strict = jpeg_options().set_strict_mode(true);
+    bytes.ends_with(&[0; 16])
+        || JpegDecoder::new_with_options(Cursor::new(bytes), strict)
+            .decode()
+            .is_err()
+}
+
+fn jpeg(bytes: &[u8]) -> Result<Raster, String> {
+    let mut dec = JpegDecoder::new_with_options(Cursor::new(bytes), jpeg_options());
     let fail = |e| format!("The JPEG could not be decoded: {e:?}");
     dec.decode_headers().map_err(fail)?;
     let (w, h) = dec
@@ -358,6 +400,67 @@ mod tests {
             ] {
                 assert!(decode_bytes(bytes, format).is_err(), "{format:?}");
             }
+        }
+    }
+
+    fn encoded(format: crate::ExportFormat) -> Vec<u8> {
+        let d = crate::generate_demo_image(320, 200);
+        let SourcePixels::Rgb8(rgb) = &d.pixels else {
+            panic!()
+        };
+        let path = std::env::temp_dir().join(format!(
+            "enki-cut-{}.{}",
+            std::process::id(),
+            format.extension()
+        ));
+        let options = crate::ExportOptions {
+            format,
+            ..Default::default()
+        };
+        let pixels = crate::EncodePixels::Rgb8(rgb);
+        crate::encode_image(&path, 320, 200, pixels, &options, &[]).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn cut_off_jpegs_open_but_are_marked_incomplete() {
+        let whole = encoded(crate::ExportFormat::Jpeg);
+        let incomplete = |bytes: &[u8]| {
+            let d = decode_bytes(bytes, ImageFormat::Jpeg).unwrap();
+            assert_eq!((d.metadata.width, d.metadata.height), (320, 200));
+            d.metadata.incomplete
+        };
+        assert!(!incomplete(&whole));
+        assert!(!incomplete(&whole[..whole.len() - 2]), "only the marker");
+        for tail in [&b"trailer"[..], &whole[..whole.len() / 2], &[0; 64]] {
+            assert!(!incomplete(&[&whole[..], tail].concat()));
+        }
+        for part in [30, 50, 90] {
+            let cut = &whole[..whole.len() * part / 100];
+            assert!(incomplete(cut), "{part}%");
+            let mut padded = cut.to_vec();
+            padded.resize(whole.len(), 0);
+            assert!(incomplete(&padded), "{part}% padded with zeros");
+        }
+
+        let mut thumb = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 8, b'E', b'x', 0xFF, 0xD9, 0, 0];
+        thumb.extend(&whole[2..whole.len() / 2]);
+        assert!(incomplete(&thumb), "a thumbnail's end marker is not ours");
+    }
+
+    #[test]
+    fn other_cut_off_formats_are_errors() {
+        for (out, format) in [
+            (crate::ExportFormat::Png, ImageFormat::Png),
+            (crate::ExportFormat::WebP, ImageFormat::WebP),
+            (crate::ExportFormat::Tiff, ImageFormat::Tiff),
+        ] {
+            let whole = encoded(out);
+            assert!(decode_bytes(&whole, format).is_ok(), "{format:?}");
+            let cut = &whole[..whole.len() / 2];
+            assert!(decode_bytes(cut, format).is_err(), "{format:?}");
         }
     }
 

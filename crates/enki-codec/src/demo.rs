@@ -40,6 +40,7 @@ pub fn generate_demo_image(width: u32, height: u32) -> DecodedImage {
             shutter_speed: Some("1/500s".to_string()),
             iso: Some(100),
             orientation: 1,
+            incomplete: false,
             exif: Vec::new(),
         },
         pixels: SourcePixels::Rgb8(rgb),

@@ -727,6 +727,30 @@ fn batch_export_reports_broken_photos_and_keeps_old_results() {
 }
 
 #[test]
+fn a_half_downloaded_photo_warns_and_fails_batch_export() {
+    let dir = folder();
+    for n in ["a.jpg", "b.jpg", "c.jpg"] {
+        write_photo(&dir.join(n), 300, 200);
+    }
+    for n in ["a.jpg", "b.jpg"] {
+        let whole = std::fs::read(dir.join(n)).unwrap();
+        std::fs::write(dir.join(n), &whole[..whole.len() / 2]).unwrap();
+    }
+    let out = folder();
+    let mut app = App::opened(&[dir.join("a.jpg")]);
+    assert!(app.st.working.is_some());
+    assert!(app.toast().contains("incomplete"), "{}", app.toast());
+    app.st.export_scope = ExportScope::AllInFolder;
+    app.st.batch_export_to(&out).unwrap();
+    assert!(app.toast().contains("Exported 1 of 3"), "{}", app.toast());
+    assert!(app.toast().contains("incomplete"), "{}", app.toast());
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
+
+    app.st.export_current_to(&out.join("rescued.jpg")).unwrap();
+    assert!(out.join("rescued.jpg").exists());
+}
+
+#[test]
 fn a_broken_photo_shows_an_error_and_the_next_one_still_opens() {
     let dir = folder();
     std::fs::write(dir.join("a.jpg"), b"nope").unwrap();

@@ -9,8 +9,9 @@ use enki_codec::recipe_io::{
     load_cube_lut, load_photo_record, photo_record_from_json, preset_from_json,
 };
 use enki_codec::{
-    DecodedImage, EncodePixels, ExportFormat, ExportOptions, decode_image, encode_image,
-    expand_name_template, generate_demo_image, list_sibling_images, unique_export_path,
+    DecodedImage, EncodePixels, ExportFormat, ExportOptions, INCOMPLETE, decode_image,
+    encode_image, expand_name_template, generate_demo_image, list_sibling_images,
+    unique_export_path,
 };
 use enki_core::curve::CurvePoint;
 use enki_core::local::{BrushStroke, HealSpot, Mask, MaskComponent, MaskOp, MaskShape, PointColor};
@@ -450,6 +451,11 @@ pub fn run_export(args: &ExportArgs) -> Result<(), String> {
     let saved = load_photo_record(&args.input).unwrap_or_default().recipe;
     let (recipe, lut) = resolve_look(args, saved)?;
     let mut decoded = load_or_demo(&args.input.to_string_lossy())?;
+    if decoded.metadata.incomplete {
+        return Err(format!(
+            "{INCOMPLETE} Open it in Enki to export what is left."
+        ));
+    }
     let exif = std::mem::take(&mut decoded.metadata.exif);
     let mut image = working_from(decoded);
     let lut = lut.as_ref();
@@ -485,6 +491,9 @@ pub fn run_batch_export(args: &ExportArgs) -> Result<(), String> {
             continue;
         }
         let result = decode_image(path).and_then(|mut d| {
+            if d.metadata.incomplete {
+                return Err(INCOMPLETE.to_string());
+            }
             let exif = std::mem::take(&mut d.metadata.exif);
             one(path, written + 1, working_from(d), exif)
         });

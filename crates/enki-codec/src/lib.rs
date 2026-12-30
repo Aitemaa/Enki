@@ -23,6 +23,9 @@ pub use encode::{
     unique_export_path,
 };
 
+/// Why an unattended export refuses a photo with [`ImageMetadata::incomplete`] set.
+pub const INCOMPLETE: &str = "The file is incomplete, so part of the photo is missing.";
+
 /// Supported input container categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageFormat {
@@ -100,6 +103,8 @@ pub struct ImageMetadata {
     pub shutter_speed: Option<String>,
     pub iso: Option<u32>,
     pub orientation: u16,
+    /// The file ends early, so part of the photo is missing.
+    pub incomplete: bool,
     /// Cleaned EXIF (TIFF structure) ready to embed in exports; empty when unavailable.
     pub exif: Vec<u8>,
 }

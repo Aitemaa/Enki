@@ -14,9 +14,9 @@ use enki_codec::recipe_io::{
 };
 use enki_codec::xmp::{from_xmp, to_xmp};
 use enki_codec::{
-    DecodedImage, EncodePixels, ExportFormat, ExportOptions, ImageFormat, RAW_EXTENSIONS,
-    SourcePixels, decode_image, decode_preview, downsample_rgb8, encode_image,
-    expand_name_template, generate_demo_image, list_sibling_images, shrink_rgb8,
+    DecodedImage, EncodePixels, ExportFormat, ExportOptions, INCOMPLETE, ImageFormat,
+    ImageMetadata, RAW_EXTENSIONS, SourcePixels, decode_image, decode_preview, downsample_rgb8,
+    encode_image, expand_name_template, generate_demo_image, list_sibling_images, shrink_rgb8,
     unique_export_path,
 };
 use enki_core::local::WbPreset;
@@ -140,7 +140,7 @@ pub fn load_lut_for_recipe(recipe: &EditRecipe) -> Result<Option<Lut3D>, String>
 }
 
 enum ExportSource {
-    Open(Box<WorkingImage>, Vec<u8>),
+    Open(Box<WorkingImage>, Box<ImageMetadata>),
     File(PathBuf),
 }
 
@@ -164,27 +164,30 @@ fn export_one(
     target: &ExportTarget,
     options: &ExportOptions,
 ) -> Result<(PathBuf, u32, u32), String> {
-    let (mut image, exif, recipe, rating) = match item.source {
-        ExportSource::Open(image, exif) => {
-            (*image, exif, item.recipe.unwrap_or_default(), item.rating)
+    let (mut image, meta, recipe, rating) = match item.source {
+        ExportSource::Open(image, meta) => {
+            (*image, *meta, item.recipe.unwrap_or_default(), item.rating)
         }
         ExportSource::File(path) => {
             let record = load_photo_record(&path).unwrap_or_default();
-            let mut decoded = decode_image(&path)?;
-            let exif = std::mem::take(&mut decoded.metadata.exif);
+            let decoded = decode_image(&path)?;
+            let meta = decoded.metadata.clone();
             let recipe = item.recipe.unwrap_or(record.recipe);
             (
                 working_from(decoded),
-                exif,
+                meta,
                 recipe,
                 item.rating.max(record.rating),
             )
         }
     };
+    if meta.incomplete && matches!(target, ExportTarget::Folder(_)) {
+        return Err(INCOMPLETE.to_string());
+    }
     let lut = load_lut_for_recipe(&recipe)?;
     write_export(
         &mut image,
-        &exif,
+        &meta.exif,
         &recipe,
         lut.as_ref(),
         options,
@@ -394,6 +397,9 @@ impl DarkroomState {
         self.original_preview = None;
         self.preset_thumbs_stale = true;
         self.error_message = None;
+        if self.metadata.incomplete {
+            self.set_toast(INCOMPLETE);
+        }
         self.invalidate(false);
         if !loaded.embedded {
             self.prefetch_neighbour();
@@ -1255,7 +1261,7 @@ impl DarkroomState {
         let working = self.working.as_ref()?;
         let source = match &self.current_path {
             Some(p) if self.loading => ExportSource::File(p.clone()),
-            _ => ExportSource::Open(Box::new(working.clone()), self.metadata.exif.clone()),
+            _ => ExportSource::Open(Box::new(working.clone()), Box::new(self.metadata.clone())),
         };
         Some(ExportItem {
             source,
