@@ -240,7 +240,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "enki-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "enki-codec",
  "enki-core",
@@ -256,7 +256,7 @@ dependencies = [
 
 [[package]]
 name = "enki-codec"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "enki-core",
  "image-webp",
@@ -274,11 +274,11 @@ dependencies = [
 
 [[package]]
 name = "enki-core"
-version = "1.0.0"
+version = "1.0.1"
 
 [[package]]
 name = "enki-engine"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "enki-core",
  "rayon",
@@ -286,7 +286,7 @@ dependencies = [
 
 [[package]]
 name = "enki-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "ab_glyph",
  "enki-codec",

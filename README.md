@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20Wayland-262626?style=flat-square&labelColor=0a0a0a" alt="Platform: Windows 10/11 | Linux Wayland">
   <img src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Win32%20%C2%B7%20Wayland-262626?style=flat-square&labelColor=0a0a0a" alt="Built with Rust · Win32 · Wayland">
-  <img src="https://img.shields.io/badge/version-v1.0.0-e8262d?style=flat-square&labelColor=0a0a0a" alt="Version: v1.0.0">
+  <img src="https://img.shields.io/badge/version-v1.0.1-e8262d?style=flat-square&labelColor=0a0a0a" alt="Version: v1.0.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-262626?style=flat-square&labelColor=0a0a0a" alt="License: MIT"></a>
 </p>
 
@@ -200,5 +200,6 @@ cargo build --release -p enki-app   # → target/release/enki(.exe)
 ## Credits & License
 
 - **License:** MIT — Ignatius Karel. See [LICENSE](LICENSE).
-- **Camera RAW:** [rawler](https://github.com/dnglab/dnglab) by the dnglab project, licensed under LGPL-2.1 and linked into the binary. See [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+- **Camera RAW:** [rawler](https://github.com/dnglab/dnglab) by the dnglab project, licensed under LGPL-2.1 and linked into the binary.
 - **Typography:** Embedded subset of [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, licensed under the SIL Open Font License 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
+- **All bundled software:** see [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). After changing dependencies, run `packaging/licenses/generate.sh` (needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)).

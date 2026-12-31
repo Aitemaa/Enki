@@ -85,6 +85,11 @@ jobs:
             exit 1
           fi
           echo "OK: $(echo "$tree" | sort -u | wc -l) crates, all pure Rust"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Third-party licenses are up to date
+        run: ./packaging/licenses/generate.sh --check
       - run: cargo build --release -p enki-app
       - name: Binary size & dynamic library gate
         run: |
