@@ -45,7 +45,8 @@ jobs:
           $stage = "target/release/enki-$ver-windows-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item $exe "$stage/enki.exe"
-          Copy-Item LICENSE "$stage/"
+          Copy-Item LICENSE, THIRD-PARTY-LICENSES.txt "$stage/"
+          Copy-Item THIRD-PARTY-LICENSES.txt dist/
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/enki-$ver-windows-x64.zip" -Force
 
       - name: Build the installer
@@ -78,6 +79,7 @@ jobs:
             dist/enki-*-windows-x64-setup.exe
             dist/enki.exe
             dist/enki-*-windows-x64.zip
+            dist/THIRD-PARTY-LICENSES.txt
             dist/SHA256SUMS-windows.txt
           draft: true
           generate_release_notes: true
@@ -91,6 +93,7 @@ jobs:
             dist/enki-*-windows-x64-setup.exe
             dist/enki.exe
             dist/enki-*-windows-x64.zip
+            dist/THIRD-PARTY-LICENSES.txt
             dist/SHA256SUMS-windows.txt
           if-no-files-found: error
 
@@ -129,7 +132,7 @@ jobs:
           cp packaging/linux/enki.desktop packaging/linux/install.sh "$stage/packaging/linux/"
           cp packaging/niri/enki.kdl "$stage/packaging/niri/"
           cp assets/icon.svg "$stage/assets/"
-          cp LICENSE "$stage/"
+          cp LICENSE THIRD-PARTY-LICENSES.txt "$stage/"
           tar -C dist -czf "dist/enki-${ver}-linux-x64.tar.gz" "enki-${ver}-linux-x64"
           (cd dist && sha256sum "enki-${ver}-linux-x64.tar.gz" > SHA256SUMS-linux.txt && cat SHA256SUMS-linux.txt)
 
