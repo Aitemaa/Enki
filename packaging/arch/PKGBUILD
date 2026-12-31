@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Enki Darkroom: instant native non-destructive photo editor"
 arch=('x86_64')
 url="https://github.com/Aitemaa/Enki"
-license=('MIT')
+license=('MIT' 'LGPL-2.1-only')
 depends=('glibc' 'gcc-libs')
 optdepends=(
     'zenity: file dialogs'
@@ -26,4 +26,5 @@ package() {
     install -Dm644 "assets/icon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/enki.svg"
     install -Dm644 "packaging/niri/enki.kdl" "$pkgdir/usr/share/doc/enki/niri-enki.kdl"
     install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 "THIRD-PARTY-LICENSES.txt" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-LICENSES.txt"
 }

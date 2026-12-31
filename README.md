@@ -200,5 +200,5 @@ cargo build --release -p enki-app   # → target/release/enki(.exe)
 ## Credits & License
 
 - **License:** MIT — Ignatius Karel. See [LICENSE](LICENSE).
-- **Camera RAW:** [rawler](https://github.com/dnglab/dnglab) by the dnglab project, licensed under LGPL-2.1 and linked into the binary.
+- **Camera RAW:** [rawler](https://github.com/dnglab/dnglab) by the dnglab project, licensed under LGPL-2.1 and linked into the binary. See [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 - **Typography:** Embedded subset of [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, licensed under the SIL Open Font License 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).

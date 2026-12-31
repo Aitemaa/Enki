@@ -59,6 +59,7 @@ Name: "openwith"; Description: "Add Enki Darkroom to ""Open with"" for photos an
 [Files]
 Source: "{#SourceDir}\enki.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\..\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; The Start menu entry is what makes Enki Darkroom show up in Windows search.
