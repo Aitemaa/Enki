@@ -5,12 +5,15 @@ use std::sync::Once;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use enki_codec::recipe_io::load_photo_record;
+use enki_codec::recipe_io::{
+    PhotoEditRecord, delete_user_preset, load_photo_record, save_photo_record, save_user_preset,
+};
 use enki_codec::{EncodePixels, ExportFormat, ExportOptions, SourcePixels, generate_demo_image};
 use enki_core::curve::CurveChannel;
 use enki_core::local::{MaskKind, MaskShape, WbPreset};
-use enki_core::recipe::{AspectPreset, GradingWheelKind};
+use enki_core::recipe::{AspectPreset, GradingWheelKind, NamedVersion};
 use enki_core::slider::{LocalField, SliderId, ToolField};
+use enki_core::storage::StoragePolicy;
 use enki_core::theme::ThemeMode;
 use enki_ui::ToolCategory;
 use enki_ui::input::{Key, Modifiers, MouseButton};
@@ -934,4 +937,62 @@ random_input! {
     random_input_b 0x1234_5677
     random_input_c 0x0BAD_CAFE
     random_input_d 0x7F4A_7C15
+}
+
+fn edit_elsewhere(path: &Path, change: impl FnOnce(&mut PhotoEditRecord)) {
+    let mut record = load_photo_record(path).unwrap_or_default();
+    change(&mut record);
+    std::thread::sleep(Duration::from_millis(20));
+    save_photo_record(path, &record, StoragePolicy::UserStore).unwrap();
+}
+
+#[test]
+fn edits_saved_by_another_process_appear_and_can_be_undone() {
+    let path = folder().join("shared.png");
+    write_photo(&path, 320, 210);
+    let mut app = App::opened(std::slice::from_ref(&path));
+    app.drag_slider(SliderId::Exposure, 0.6);
+    let mine = app.st.recipe.clone();
+    app.st.tick(Instant::now() + Duration::from_secs(1));
+    assert!(!app.st.sync_from_disk());
+
+    edit_elsewhere(&path, |r| r.recipe.light.contrast = 40.0);
+    assert!(app.st.sync_from_disk());
+    assert_eq!(app.st.recipe.light.contrast, 40.0);
+    assert!(app.st.save_due.is_none());
+    assert!(!app.st.sync_from_disk());
+    app.st.undo();
+    assert_eq!(app.st.recipe, mine);
+}
+
+#[test]
+fn unsaved_edits_win_over_another_process_but_its_versions_are_kept() {
+    let path = folder().join("busy.png");
+    write_photo(&path, 330, 210);
+    let mut app = App::opened(std::slice::from_ref(&path));
+    app.drag_slider(SliderId::Exposure, 0.6);
+    let mine = app.st.recipe.clone();
+    edit_elsewhere(&path, |r| {
+        r.recipe.light.contrast = 40.0;
+        r.versions.push(NamedVersion {
+            name: "Agent edit".to_string(),
+            created_unix: 1,
+            recipe: r.recipe.clone(),
+        });
+    });
+    app.st.tick(Instant::now() + Duration::from_secs(1));
+    let saved = load_photo_record(&path).unwrap();
+    assert_eq!(saved.recipe, mine);
+    assert_eq!(saved.versions[0].recipe.light.contrast, 40.0);
+}
+
+#[test]
+fn presets_saved_by_another_process_appear() {
+    let mut app = App::demo(300, 200);
+    let mut preset = app.st.builtin_presets[0].clone();
+    (preset.id, preset.name) = ("from-outside".into(), "From outside".into());
+    save_user_preset(&preset).unwrap();
+    assert!(app.st.sync_from_disk());
+    assert!(app.st.user_presets.iter().any(|p| p.name == "From outside"));
+    delete_user_preset("from-outside").unwrap();
 }

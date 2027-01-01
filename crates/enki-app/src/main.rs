@@ -1,6 +1,7 @@
 //! Enki Darkroom: instant native pure-Rust non-destructive photo editor (K·A·R·E·L·I suite).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod agent;
 mod args;
 mod cli;
 mod platform;
@@ -34,6 +35,9 @@ Usage:
       [--recipe <file>] [export options]
   {APP_ID} --batch-export <folder> -o <folder>
       [--picked-only] [--name <template>] [export options]
+  {APP_ID} --mcp                            Serve the agent tools over MCP (stdio)
+  {APP_ID} --tool [<name> [<json>|-]] [-o <preview.jpg>]
+                                        Run one agent tool, or list them all
   {APP_ID} --screenshot <photo|demo> <out.png>
       [--panel {PANELS}]
       [--light|--dark] [--split] [--filmstrip] [--actual-size]
@@ -64,7 +68,7 @@ fn main() -> ExitCode {
         }
     };
 
-    if !matches!(cmd, Command::Gui(_)) {
+    if !matches!(cmd, Command::Gui(_) | Command::Mcp) {
         #[cfg(windows)]
         attach_parent_console();
     }
@@ -85,6 +89,12 @@ fn main() -> ExitCode {
         Command::Screenshot(cfg) => cli::run_screenshot(&cfg),
         Command::Export(cfg) => cli::run_export(&cfg),
         Command::BatchExport(cfg) => cli::run_batch_export(&cfg),
+        Command::Mcp => agent::serve(),
+        Command::Tool {
+            name,
+            args,
+            preview,
+        } => agent::run_tool(name.as_deref(), args.as_deref(), preview.as_deref()),
         Command::Gui(paths) => platform::run_gui(&paths),
     };
 
