@@ -1,6 +1,6 @@
 # Maintainer: Ignatius Karel <https://github.com/Aitemaa/Enki>
 pkgname=enki
-pkgver=1.0.1
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Enki Darkroom: instant native non-destructive photo editor"
 arch=('x86_64')

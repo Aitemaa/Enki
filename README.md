@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20Wayland-262626?style=flat-square&labelColor=0a0a0a" alt="Platform: Windows 10/11 | Linux Wayland">
   <img src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Win32%20%C2%B7%20Wayland-262626?style=flat-square&labelColor=0a0a0a" alt="Built with Rust · Win32 · Wayland">
-  <img src="https://img.shields.io/badge/version-v1.0.1-e8262d?style=flat-square&labelColor=0a0a0a" alt="Version: v1.0.1">
+  <img src="https://img.shields.io/badge/version-v1.1.0-e8262d?style=flat-square&labelColor=0a0a0a" alt="Version: v1.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-262626?style=flat-square&labelColor=0a0a0a" alt="License: MIT"></a>
 </p>
 
@@ -24,7 +24,7 @@
 
 ---
 
-Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)**: camera RAW, curves, color grading, masks, and healing in one **6.7 MiB** pure-Rust binary with zero C dependencies.
+Instant native non-destructive photo editor for **Windows** and **Linux (Wayland)**: camera RAW, curves, color grading, masks, and healing in one **7.0 MiB** pure-Rust binary with zero C dependencies.
 
 **Enki Darkroom** (*formerly Kalab*) is named after **Enki**, the Sumerian god of craft and creation, and represents the **E** in the **K · A · R · E · L · I** native desktop suite alongside [Klio Pad](https://github.com/Aitemaa/Klio), [Argus Snap](https://github.com/Aitemaa/Argus), [Rhea Reel](https://github.com/Aitemaa/Rhea), [Lyra Audio](https://github.com/Aitemaa/Lyra), and [Iris Loupe](https://github.com/Aitemaa/Iris): the same warm neutral palette, hairline chrome, embedded Archivo typography, and single `#E8262D` accent, following your OS dark/light theme automatically.
 

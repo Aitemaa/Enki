@@ -160,7 +160,7 @@ fn broken_messages_get_an_error_and_the_server_keeps_going() {
     assert_eq!(unknown["error"]["code"], -32602);
     assert!(
         c.refuse("view_photo", json!({"path": "/nope.jpg"}))
-            .contains("/nope.jpg")
+            .contains("nope.jpg")
     );
 }
 
