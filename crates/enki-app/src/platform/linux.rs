@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsString};
 use std::fs::File;
 use std::io::Read;
+use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::slice;
 use std::sync::Arc;
@@ -15,12 +16,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use enki_codec::config::Config;
+use enki_codec::recipe_io::{default_data_dir, presets_dir};
 use enki_core::{APP_ID, APP_NAME};
 use enki_ui::input::{Key, Modifiers, MouseButton};
 use enki_ui::jobs::Done;
 use enki_ui::render::UiRenderer;
 use enki_ui::state::{CursorKind, DarkroomState, HostAction};
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
+use rustix::fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags};
 use rustix::fs::{MemfdFlags, ftruncate, memfd_create};
 use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
 use rustix::pipe::{PipeFlags, pipe_with};
@@ -59,6 +62,57 @@ const BTN_MIDDLE: u32 = 0x112;
 /// Smooth-scroll distance that counts as one wheel notch.
 const NOTCH: f32 = 15.0;
 const URI_LIST: &CStr = c"text/uri-list";
+
+/// Notices edits and presets that another Enki process saves.
+struct SaveWatch {
+    fd: OwnedFd,
+    /// Folder of the open photo, where sidecars appear.
+    folder: Option<(PathBuf, i32)>,
+}
+
+impl SaveWatch {
+    const EVENTS: WatchFlags = WatchFlags::MOVED_TO.union(WatchFlags::DELETE);
+
+    fn new() -> Option<Self> {
+        let fd = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).ok()?;
+        for dir in [default_data_dir().join("edits"), presets_dir()] {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = inotify::add_watch(&fd, &dir, Self::EVENTS);
+        }
+        Some(Self { fd, folder: None })
+    }
+
+    fn follow(&mut self, photo: Option<&Path>) {
+        let dir = photo.and_then(Path::parent);
+        if dir == self.folder.as_ref().map(|(d, _)| d.as_path()) {
+            return;
+        }
+        if let Some((_, wd)) = self.folder.take() {
+            let _ = inotify::remove_watch(&self.fd, wd);
+        }
+        self.folder = dir.and_then(|d| {
+            let at = if d.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                d
+            };
+            let wd = inotify::add_watch(&self.fd, at, Self::EVENTS).ok()?;
+            Some((d.to_path_buf(), wd))
+        });
+    }
+
+    /// Empties the queue; returns whether any edit or preset file changed.
+    fn saved(&self) -> bool {
+        let mut buf = [MaybeUninit::uninit(); 4096];
+        let mut events = inotify::Reader::new(&self.fd, &mut buf);
+        let mut any = false;
+        while let Ok(e) = events.next() {
+            let name = e.file_name().map(CStr::to_bytes).unwrap_or_default();
+            any |= name.ends_with(b".json") || e.events().contains(ReadFlags::QUEUE_OVERFLOW);
+        }
+        any
+    }
+}
 
 struct ShmSlot {
     width: u32,
@@ -524,7 +578,11 @@ fn event_loop(
     app: &mut WaylandApp,
     wake: &OwnedFd,
 ) -> Result<(), String> {
+    let mut watch = SaveWatch::new();
     while app.running {
+        if let Some(w) = &mut watch {
+            w.follow(app.state.current_path.as_deref());
+        }
         let sleep = app.run_timers();
         if app.configured && app.needs_redraw && !app.frame_pending {
             app.draw_frame(conn)?;
@@ -550,10 +608,11 @@ fn event_loop(
         });
         // SAFETY: `conn` stays open and is not replaced while `conn_fd` is in use.
         let conn_fd = unsafe { BorrowedFd::borrow_raw(conn.as_raw_fd()) };
-        let mut fds = [
+        let mut fds = vec![
             PollFd::new(&conn_fd, PollFlags::IN),
             PollFd::from_borrowed_fd(wake.as_fd(), PollFlags::IN),
         ];
+        fds.extend(watch.iter().map(|w| PollFd::new(&w.fd, PollFlags::IN)));
         match poll(&mut fds, timeout.as_ref()) {
             Ok(_) | Err(rustix::io::Errno::INTR) => {}
             Err(e) => return Err(format!("poll failed: {e}")),
@@ -564,6 +623,10 @@ fn event_loop(
                 app.needs_redraw = true;
             }
             app.finish_drop(conn);
+        }
+        let saved = fds.get(2).is_some_and(|f| !f.revents().is_empty());
+        if saved && watch.as_ref().is_some_and(SaveWatch::saved) && app.state.sync_from_disk() {
+            app.needs_redraw = true;
         }
         match conn.recv_events(IoMode::NonBlocking) {
             Ok(()) => conn.dispatch_events(app),
@@ -669,6 +732,7 @@ fn on_keyboard_event(ctx: EventCtx<WaylandApp, WlKeyboard>) {
                 app.state.theme = theme;
                 app.needs_redraw = true;
             }
+            app.needs_redraw |= app.state.sync_from_disk();
         }
         wl_keyboard::Event::Leave(_) => app.release_keys(),
         wl_keyboard::Event::RepeatInfo(r) => {

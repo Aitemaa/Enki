@@ -203,6 +203,26 @@ pub fn encode_image(
     result
 }
 
+/// Encodes a small sRGB JPEG in memory.
+pub fn encode_jpeg(width: u32, height: u32, rgb: &[u8], quality: u8) -> Result<Vec<u8>, String> {
+    let options = ExportOptions {
+        quality,
+        full_chroma: false,
+        ..Default::default()
+    };
+    let mut out = Vec::new();
+    Job {
+        w: width,
+        h: height,
+        pixels: EncodePixels::Rgb8(rgb),
+        options: &options,
+        exif: &[],
+        profile: icc::output_profile(false),
+    }
+    .jpeg(&mut out)?;
+    Ok(out)
+}
+
 struct Job<'a> {
     w: u32,
     h: u32,

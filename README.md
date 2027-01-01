@@ -15,6 +15,7 @@
   <a href="#footprint">Footprint</a> ·
   <a href="#shortcuts">Shortcuts</a> ·
   <a href="#cli">CLI</a> ·
+  <a href="#agents">Agents</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#building">Building</a> ·
   <a href="docs/PRD.md">PRD</a> ·
@@ -67,6 +68,7 @@ Instant native non-destructive photo editor for **Windows** and **Linux (Wayland
 - **Presets and versions:** six starter presets, your own `.enki-preset.json` presets with live preview, copy and paste by category, and named versions per photo.
 - **Folder workflow:** filmstrip with star ratings, pick/reject flags, and edit markers. No catalog and no import step.
 - **Export:** JPEG, PNG, WebP, and 8/16-bit TIFF, resized or full size, sRGB or Display P3, with or without EXIF, file name templates, and batch export.
+- **Agents:** a built-in MCP server lets an assistant view and edit photos and save presets, with changes showing live in the open window.
 - **Interop:** edits stay in a per-user store by default, or in `<photo>.enki.json` sidecars. Basic Camera Raw settings import from and export to `.xmp`.
 - **Your originals are never changed.**
 - **Native windows:** Win32 on Windows, pure-Rust Wayland on Linux. No GTK, Qt, WebView, or background process.
@@ -144,6 +146,9 @@ Usage:
       [--recipe <file>] [export options]
   enki --batch-export <folder> -o <folder>
       [--picked-only] [--name <template>] [export options]
+  enki --mcp                            Serve the agent tools over MCP (stdio)
+  enki --tool [<name> [<json>|-]] [-o <preview.jpg>]
+                                        Run one agent tool, or list them all
   enki --screenshot <photo|demo> <out.png>
       [--panel auto|crop|light|curve|color|point|grading|lut|effects|detail|optics|masking|heal|presets|versions|export|shortcuts]
       [--light|--dark] [--split] [--filmstrip] [--actual-size]
@@ -162,6 +167,38 @@ Name templates may use {name} {seq} {w} {h} {rating}.
 ```
 
 `demo` works in place of a photo. On Linux, `ENKI_THEME=dark` or `ENKI_THEME=light` overrides the detected theme.
+
+## Agents
+
+`enki --mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over standard input and output, so you can ask an assistant to "warm this up and darken the sky" or "make a faded film preset from these edits". Add it to any MCP client:
+
+```json
+{
+  "mcpServers": {
+    "enki": { "command": "enki", "args": ["--mcp"] }
+  }
+}
+```
+
+| Tool | What it does |
+| :--- | :--- |
+| `list_photos` | Photos in a folder with ratings, flags, and which edits they have |
+| `view_photo` | The photo as edited, original, uncropped, or zoomed in, with its settings and tone statistics |
+| `edit_photo` | Changes any setting, including masks, healing, and crop, then returns the result. Can apply presets and Auto, start from a version, or only preview |
+| `list_presets` / `save_preset` | Reads presets, or saves a new one from a photo or from settings |
+| `export_photo` | Writes the finished photo to a new file |
+
+- Originals are never changed. Edits go where the app saves them, and an open Enki window shows them right away on Linux, or when it gets focus on Windows. Undo works as usual.
+- Edits you made by hand are kept as a version named `Before agent edit`.
+- Presets and exports never replace an existing file unless asked to.
+- Enki sends nothing over the network. The assistant you connect receives the previews it asks for.
+
+Scripts can call the same tools directly:
+
+```bash
+enki --tool                                   # every tool and setting, as JSON
+enki --tool edit_photo '{"path": "/photos/a.cr3", "changes": {"light": {"exposure": 0.5}}}' -o preview.jpg
+```
 
 ## Architecture
 

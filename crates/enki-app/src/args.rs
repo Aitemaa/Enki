@@ -57,6 +57,12 @@ pub enum Command {
     Screenshot(Box<ScreenshotArgs>),
     Export(Box<ExportArgs>),
     BatchExport(Box<ExportArgs>),
+    Mcp,
+    Tool {
+        name: Option<String>,
+        args: Option<String>,
+        preview: Option<PathBuf>,
+    },
     Gui(Vec<PathBuf>),
 }
 
@@ -258,6 +264,29 @@ pub fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Command, Str
         "--batch-export" => Ok(Command::BatchExport(Box::new(parse_export(
             &first, &mut rest,
         )?))),
+        "--mcp" => match rest.0.next() {
+            None => Ok(Command::Mcp),
+            Some(extra) => Err(format!("unknown --mcp option: {extra}")),
+        },
+        "--tool" => {
+            let (mut name, mut args, mut preview) = (None, None, None);
+            while let Some(part) = rest.0.next() {
+                match part.as_str() {
+                    "-o" | "--output" => preview = Some(rest.path(&part)?),
+                    _ if name.is_none() && !part.starts_with('-') => name = Some(part),
+                    _ if name.is_some() && args.is_none() => args = Some(part),
+                    _ => return Err(format!("unknown --tool option: {part}")),
+                }
+            }
+            if name.is_none() && preview.is_some() {
+                return Err("--tool -o needs a tool name".to_string());
+            }
+            Ok(Command::Tool {
+                name,
+                args,
+                preview,
+            })
+        }
         "--" => Ok(Command::Gui(rest.0.map(PathBuf::from).collect())),
         flag if flag.starts_with('-') && flag.len() > 1 => {
             Err(format!("unknown option: {flag} (try --help)"))
@@ -299,6 +328,21 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_call_takes_its_input_and_a_preview_file() {
+        let Ok(Command::Tool {
+            name,
+            args,
+            preview,
+        }) = parse("--tool view_photo - -o a.jpg")
+        else {
+            panic!("expected a tool call");
+        };
+        assert_eq!(name.as_deref(), Some("view_photo"));
+        assert_eq!(args.as_deref(), Some("-"));
+        assert_eq!(preview, Some(PathBuf::from("a.jpg")));
+    }
+
+    #[test]
     fn mistakes_are_reported_instead_of_ignored() {
         for line in [
             "--export a.jpg",
@@ -308,6 +352,9 @@ mod tests {
             "--screenshot demo o.png --panel nope",
             "--screenshot demo o.png --width",
             "--nope",
+            "--mcp now",
+            "--tool -o a.jpg",
+            "--tool view_photo {} extra",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }

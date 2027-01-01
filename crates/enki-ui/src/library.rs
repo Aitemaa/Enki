@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use enki_codec::recipe_io::{
-    PhotoEditRecord, delete_user_preset, load_cube_lut, load_photo_record, preset_from_json,
-    save_cube_lut, save_photo_record, save_user_preset, write_atomic,
+    PhotoEditRecord, delete_user_preset, list_user_presets, load_cube_lut, load_photo_record,
+    preset_from_json, record_stamp, save_cube_lut, save_photo_record, save_user_preset,
+    write_atomic,
 };
 use enki_codec::xmp::{from_xmp, to_xmp};
 use enki_codec::{
@@ -292,8 +293,10 @@ impl DarkroomState {
         self.flush_save();
         self.stash_current();
 
+        let saved = record_stamp(&path);
         let record = load_photo_record(&path).unwrap_or_default();
         self.reset_photo(file_name(&path));
+        self.record_stamp = saved;
         self.recipe = record.recipe;
         self.rating = record.rating;
         self.flag = record.flag;
@@ -354,6 +357,7 @@ impl DarkroomState {
         self.text_edit = None;
         self.error_message = None;
         self.save_due = None;
+        self.record_stamp = None;
         self.crop_before = None;
         self.preset_thumbs.clear();
         self.preset_thumbs_stale = true;
@@ -811,9 +815,11 @@ impl DarkroomState {
 
     /// Writes pending edits now. Returns `true` when a failure message needs painting.
     pub fn flush_save(&mut self) -> bool {
-        if self.save_due.take().is_none() {
+        if self.save_due.is_none() {
             return false;
         }
+        self.sync_record();
+        self.save_due = None;
         let Some(path) = self.current_path.clone() else {
             return false;
         };
@@ -827,12 +833,81 @@ impl DarkroomState {
             return false;
         }
         match save_photo_record(&path, &record, self.config.storage) {
-            Ok(_) => false,
+            Ok(_) => {
+                self.record_stamp = record_stamp(&path);
+                false
+            }
             Err(e) => {
                 self.set_toast(format!("Edits were not saved: {e}"));
                 true
             }
         }
+    }
+
+    /// Picks up edits and presets saved by another Enki process; returns whether to repaint.
+    pub fn sync_from_disk(&mut self) -> bool {
+        let presets = self.sync_presets();
+        self.sync_record() || presets
+    }
+
+    fn sync_record(&mut self) -> bool {
+        let Some(path) = self.current_path.clone() else {
+            return false;
+        };
+        let stamp = record_stamp(&path);
+        if stamp == self.record_stamp {
+            return false;
+        }
+        self.record_stamp = stamp;
+        let Some(record) = load_photo_record(&path) else {
+            return false;
+        };
+        if self.save_due.is_some() || self.drag.is_some() || self.history.has_pending() {
+            // Edits in progress win; the other process's result stays available as a version.
+            for v in record.versions {
+                match self.versions.iter_mut().find(|mine| mine.name == v.name) {
+                    Some(mine) if v.created_unix > mine.created_unix => *mine = v,
+                    Some(_) => {}
+                    None => self.versions.push(v),
+                }
+            }
+            self.mark_unsaved();
+            return true;
+        }
+        self.rating = record.rating;
+        self.flag = record.flag;
+        self.versions = record.versions;
+        self.peek = None;
+        if self.working.is_none() {
+            self.recipe = record.recipe;
+            self.sync_lut();
+        } else if self.recipe != record.recipe {
+            let before = std::mem::replace(&mut self.recipe, record.recipe);
+            self.history.push_snapshot(before, &self.recipe);
+            self.active_preset_id = None;
+            self.recipe_changed();
+            self.save_due = None;
+            self.set_toast("Edited outside this window. Undo to go back");
+        }
+        self.sync_strip_item();
+        self.invalidate(false);
+        true
+    }
+
+    fn sync_presets(&mut self) -> bool {
+        if self.text_edit.is_some() {
+            return false;
+        }
+        let saved = list_user_presets();
+        let known = |p| self.user_presets.contains(p);
+        if saved.len() == self.user_presets.len() && saved.iter().all(known) {
+            return false;
+        }
+        self.user_presets = saved;
+        self.peek = None;
+        self.preset_thumbs_stale = true;
+        self.invalidate(false);
+        true
     }
 
     pub fn toggle_sidecar(&mut self) {

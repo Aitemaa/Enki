@@ -148,6 +148,8 @@ enki --screenshot <image> <out.png> [--preset <file>] [--panel <name>] [--light]
                                                    # Deterministic offscreen UI screenshot
 enki --export <image> -o <out> --recipe <file> [--quality 92] [--long-edge 2048]
                                                    # Headless CLI batch render
+enki --mcp                                         # Agent tools over MCP (stdio)
+enki --tool [<name> [<json>|-]] [-o <preview.jpg>] # One agent tool call, or the tool list
 ```
 
 On Linux, override auto-detected GTK theme with `ENKI_THEME=dark` or `ENKI_THEME=light`.

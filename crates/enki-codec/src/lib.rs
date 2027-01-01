@@ -19,7 +19,7 @@ pub use decode::{
 };
 pub use demo::generate_demo_image;
 pub use encode::{
-    EncodePixels, ExportFormat, ExportOptions, encode_image, expand_name_template,
+    EncodePixels, ExportFormat, ExportOptions, encode_image, encode_jpeg, expand_name_template,
     unique_export_path,
 };
 

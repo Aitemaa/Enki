@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use enki_codec::config::{CanvasMat, Config};
 use enki_codec::recipe_io::list_user_presets;
@@ -637,6 +637,8 @@ pub struct DarkroomState {
     pub text_edit: Option<TextEdit>,
 
     pub save_due: Option<Instant>,
+    /// Age of the saved edits this window last read or wrote.
+    pub record_stamp: Option<SystemTime>,
     pub nudge_due: Option<Instant>,
     pub detail_due: Option<Instant>,
     pub scroll_carry: f32,
@@ -763,6 +765,7 @@ impl DarkroomState {
             toast: None,
             text_edit: None,
             save_due: None,
+            record_stamp: None,
             nudge_due: None,
             detail_due: None,
             scroll_carry: 0.0,

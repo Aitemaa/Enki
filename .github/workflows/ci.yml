@@ -56,6 +56,8 @@ jobs:
           ./target/release/enki.exe --screenshot demo target/ci-dark.png --panel light --preset editorial --split
           ./target/release/enki.exe --screenshot demo target/ci-mask.png --panel masking --preset masking-demo
           ./target/release/enki.exe --export demo -o target/ci.tif --16bit --preset editorial
+          ./target/release/enki.exe --tool view_photo '{"path":"target/ci.tif"}' -o target/ci-view.jpg
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./target/release/enki.exe --mcp | grep -q edit_photo
           test -s target/ci-dark.png && test -s target/ci-mask.png && test -s target/ci.tif
       - uses: actions/upload-artifact@v4
         if: always()
@@ -119,6 +121,8 @@ jobs:
           test -s target/ci-light.png
           ./target/release/enki --screenshot demo target/ci-mask.png --panel masking --preset masking-demo
           ./target/release/enki --export demo -o target/ci.tif --16bit --preset editorial
+          ./target/release/enki --tool view_photo '{"path":"target/ci.tif"}' -o target/ci-view.jpg
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./target/release/enki --mcp | grep -q edit_photo
           test -s target/ci-mask.png && test -s target/ci.tif
       - uses: actions/upload-artifact@v4
         if: always()

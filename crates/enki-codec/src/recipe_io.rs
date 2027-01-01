@@ -5,6 +5,7 @@ use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use enki_core::curve::{CurvePoint, ParametricCurve, ToneCurveParams, default_curve_points};
 use enki_core::lut::Lut3D;
@@ -522,6 +523,15 @@ impl From<&EditRecipe> for RecipeDto {
 
 impl From<RecipeDto> for EditRecipe {
     fn from(d: RecipeDto) -> Self {
+        let mut recipe = d.unclamped();
+        recipe.clamp_in_place();
+        recipe
+    }
+}
+
+impl RecipeDto {
+    fn unclamped(self) -> EditRecipe {
+        let d = self;
         let mut bands = [HslBand::default(); 8];
         for (dst, src) in bands.iter_mut().zip(d.hsl.bands.iter()) {
             *dst = HslBand {
@@ -530,7 +540,7 @@ impl From<RecipeDto> for EditRecipe {
                 luminance: src.luminance,
             };
         }
-        let mut recipe = EditRecipe {
+        EditRecipe {
             light: LightParams {
                 exposure: d.light.exposure,
                 contrast: d.light.contrast,
@@ -638,9 +648,7 @@ impl From<RecipeDto> for EditRecipe {
             optics: d.optics.into(),
             masks: d.masks.into_iter().map(Into::into).collect(),
             heals: d.heals.into_iter().map(Into::into).collect(),
-        };
-        recipe.clamp_in_place();
-        recipe
+        }
     }
 }
 
@@ -719,6 +727,13 @@ pub fn recipe_from_json(json: &str) -> Result<EditRecipe, String> {
     let dto: RecipeDto =
         serde_json::from_str(json).map_err(|e| format!("failed to parse recipe JSON: {e}"))?;
     Ok(EditRecipe::from(dto))
+}
+
+/// Like [`recipe_from_json`], for callers that convert coordinates before clamping.
+pub fn recipe_from_json_unclamped(json: &str) -> Result<EditRecipe, String> {
+    let dto: RecipeDto =
+        serde_json::from_str(json).map_err(|e| format!("failed to parse recipe JSON: {e}"))?;
+    Ok(dto.unclamped())
 }
 
 /// Serializes a full `PhotoEditRecord` (recipe + rating/flag + named versions) to pretty JSON.
@@ -871,6 +886,13 @@ pub fn load_photo_record(photo: &Path) -> Option<PhotoEditRecord> {
         (Some(a), Some(b)) => Some(if b.0 > a.0 { b.1 } else { a.1 }),
         (a, b) => a.or(b).map(|(_, r)| r),
     }
+}
+
+/// When a photo's saved edits last changed on disk, in either storage location.
+pub fn record_stamp(photo: &Path) -> Option<SystemTime> {
+    let modified = |p: PathBuf| fs::metadata(p).and_then(|m| m.modified()).ok();
+    let store = resolve_recipe_path(photo, StoragePolicy::UserStore).ok();
+    modified(sidecar_path_for(photo)).max(store.and_then(modified))
 }
 
 /// Persists a full `PhotoEditRecord` according to `policy`.
